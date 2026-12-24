@@ -1,6 +1,6 @@
 # Avalonia Assistant
 
-Windows 桌面 AI 助理。Agent 循环用 [pi.net](https://github.com/AIDotNet/pi.net) 的 **Pi.CodingAgent**，
+Windows x64 / macOS arm64 桌面 AI 助理。Agent 循环用 [pi.net](https://github.com/AIDotNet/pi.net) 的 **Pi.CodingAgent**，
 界面用 [TKCode.Arc](https://github.com/AIDotNet/TKCode.Arc)，交互参考 WorkBuddy：左侧任务与空间，
 中间对话，右侧结果区，输入框里带模型、权限、模式和工作区选择；首页按场景与类别切换提示词模板。
 
@@ -142,7 +142,7 @@ Windows 桌面 AI 助理。Agent 循环用 [pi.net](https://github.com/AIDotNet/
 
 | 层 | 选型 | 版本 |
 | --- | --- | --- |
-| 运行时 | .NET | 10.0（`net10.0`，SDK 10.0.401 验证） |
+| 运行时 | .NET | 11.0（`net11.0`，SDK 11.0.101） |
 | 基础 UI | Avalonia | 12.2.1 |
 | 控件库 | Arc `UseArcControls()`（随 `TKCode.Arc`，不再单独引用 AtomUI） | 1.3.3 |
 | MVVM | CommunityToolkit.Mvvm | 8.4.2 |
@@ -152,10 +152,22 @@ Windows 桌面 AI 助理。Agent 循环用 [pi.net](https://github.com/AIDotNet/
 
 ## 快速开始
 
-要求：Windows 10/11，.NET 10 SDK（在 10.0.401 上验证）。
+要求：安装 [`global.json`](global.json) 指定的 [.NET 11 SDK](https://dotnet.microsoft.com/download/dotnet/11.0)
+（11.0.101，允许同一 11.0 系列的更新版）。桌面支持 Windows x64 和 macOS arm64；系统版本见
+[.NET 11 支持的操作系统](https://github.com/dotnet/core/blob/main/release-notes/11.0/supported-os.md)。
+语音录制、开机自启、完成提示音和任务栏闪烁目前仅适用于 Windows。
+
+在仓库根目录还原、构建并运行测试：
 
 ```bash
 dotnet restore
+dotnet build Avalonia.Assistant.slnx -c Release
+dotnet test Avalonia.Assistant.slnx -c Release
+```
+
+从源码启动桌面应用：
+
+```bash
 dotnet run --project src/AvaloniaAssistant.Desktop
 ```
 
@@ -193,10 +205,13 @@ dotnet run --project src/AvaloniaAssistant.Desktop
 
 ### 发布
 
-框架依赖（体积小，要求目标机器装了 .NET 10 运行时）：
+下面是 Windows x64 的常规发布命令；macOS arm64 请看后面的 Native AOT。Windows 发布后运行产物目录中的
+`AvaloniaAssistant.exe`，确认应用能打开首页；自包含版请另在未安装 .NET 的环境中确认启动。
+
+框架依赖（体积小，要求目标机器装了 x64 .NET 11 Runtime 和 ASP.NET Core Runtime）：
 
 ```bash
-dotnet publish src/AvaloniaAssistant.Desktop -c Release -r win-x64 --self-contained false
+dotnet publish src/AvaloniaAssistant.Desktop -c Release -r win-x64 --self-contained false -o dist/win-x64-framework
 ```
 
 自包含单文件（一个 exe，双击就跑，80 MB 量级，具体随依赖版本浮动）：
@@ -210,11 +225,12 @@ dotnet publish src/AvaloniaAssistant.Desktop -c Release -r win-x64 --self-contai
   -o dist/win-x64-single
 ```
 
-三个 `Include*` 参数各有用处，少一个就凑不齐单文件：
+以下三个参数用于生成压缩后的单文件：
 
 - `IncludeNativeLibrariesForSelfExtract` —— Avalonia / SkiaSharp / HarfBuzz 的 native 库得一起塞进去
 - `IncludeAllContentForSelfExtract` —— `Pi.CodingAgent` 带了一批内容文件（导出模板、schema、主题），
-  不加这个它们会散落在 exe 旁边，变成「exe + Assets 目录」
+  不加这个它们会散落在 exe 旁边，变成「exe + Assets 目录」。.NET 11 会提示 `NETSDK1244`，
+  因为这个兼容模式也会把托管程序集解包到磁盘；为保留单文件交付，这里继续使用。
 - `EnableCompressionInSingleFile` —— 压到 80 MB 量级，不压约 150 MB
 
 产物目录里只有一个 `AvaloniaAssistant.exe`：native 库的 pdb（`libSkiaSharp.pdb` 就有 96 MB）
@@ -224,17 +240,19 @@ dotnet publish src/AvaloniaAssistant.Desktop -c Release -r win-x64 --self-contai
 
 ### Native AOT（原生映像）
 
-pi.net 从 **1.5.2.1** 起支持 Native AOT，本项目跟着提供第三种发布方式：原生 PE 映像，
-不装 .NET 运行时、不带 JIT、启动更快。它是**可选的部署能力**，默认 Debug / Release
-构建与测试完全不走 AOT 配置。
+pi.net 从 **1.5.2.1** 起支持 Native AOT。本项目可发布 Windows x64 的 PE 映像或 macOS arm64 的
+Mach-O 映像，不需要目标机安装 .NET 运行时。默认 Debug / Release 构建与测试不走 AOT 配置。
+在目标系统上执行对应的命令：
 
 ```bash
-dotnet publish src/AvaloniaAssistant.Desktop -c Release -r win-x64 \
-  -p:PublishAot=true -o dist/aot-win-x64
+# Windows x64：安装 VS / Build Tools 的「使用 C++ 的桌面开发」（MSVC x64 + Windows SDK）
+dotnet publish src/AvaloniaAssistant.Desktop/AvaloniaAssistant.Desktop.csproj -c Release -r win-x64 -p:PublishAot=true -o dist/aot-win-x64
+
+# Apple Silicon Mac：安装 Xcode Command Line Tools（xcode-select --install）或完整 Xcode
+dotnet publish src/AvaloniaAssistant.Desktop/AvaloniaAssistant.Desktop.csproj -c Release -r osx-arm64 -p:PublishAot=true -o dist/aot-osx-arm64
 ```
 
-前置条件：.NET 10 SDK、Windows 上的 MSVC `link.exe` + Windows SDK（VS / Build Tools 里的
-「使用 C++ 的桌面开发」），ILCompiler 由 NuGet 自动还原。
+两种发布都需要 .NET 11 SDK，ILCompiler 由 NuGet 自动还原。Native AOT 不支持这两个系统之间交叉发布。
 
 `-p:PublishAot=true` 会激活 [Directory.Build.props](Directory.Build.props) 的条件组和
 [Directory.Build.targets](Directory.Build.targets)：
@@ -251,24 +269,44 @@ dotnet publish src/AvaloniaAssistant.Desktop -c Release -r win-x64 \
 直接拼（`ConnectionProbe` / `McpProber`），工具参数的动态序列化走 `AgentJson` 的 source-gen
 options。Pi 内部的反射式 JSON 由 1.5.2.1 自带的 `Aot/AotJson.cs` 覆盖，消费方无需改代码。
 
-产物是 `AvaloniaAssistant.exe`（约 148 MB 原生映像）+ SkiaSharp / HarfBuzz 等 native DLL
-+ `Assets/` 目录——**不是单文件**，native 库无法静态链进原生映像。实测验证方式：
+产物是 `AvaloniaAssistant.exe`（Windows）或 `AvaloniaAssistant`（macOS），以及旁边的原生运行库和
+`Assets/`；**不是单文件**。请完整解压，不要只移动可执行文件。macOS 产物以命令行启动，未打包成
+`.app`，也未做 Developer ID 签名或公证。本机验收可用：
 
 ```bash
-cd dist/aot-win-x64
-./AvaloniaAssistant.exe --screenshot aot-home.png --page home --data-dir .tmp/aot-verify
+# Windows：从仓库根目录的 PowerShell 启动
+./dist/aot-win-x64/AvaloniaAssistant.exe
+
+# macOS：用临时目录隔离数据和工作区；导航到设置页、验证无效输入，保存截图后退出
+smoke_dir=$(mktemp -d)
+mkdir -p "$smoke_dir/home" "$smoke_dir/pi"
+HOME="$smoke_dir/home" PI_CODING_AGENT_DIR="$smoke_dir/pi" \
+  ./dist/aot-osx-arm64/AvaloniaAssistant --data-dir "$smoke_dir/data" \
+  --page settings --settings-invalid --screenshot "$smoke_dir/settings.png"
 ```
 
-首页 / 设置 / 会话 / 工具页都能正常出图，写出的 `settings.json` 与 JIT 版格式一致。
-SDK 10.0.401 自带的 ILCompiler 10.0.12 会报 `NU1903`（GHSA-p3jp-9v83-76w9）审计告警，
-升级到捆绑 10.0.15 的 SDK 即可消除，不影响产物。
+.NET 11 升级已在 macOS arm64 上验证还原、Release 构建、测试，以及普通版与 Native AOT 的真实桌面启动。
+原生版通过首页、设置、对话和技能页截图检查；设置的无效值会禁用保存，从对话进入设置再返回会回到原任务。
+Windows x64 框架依赖版及自包含单文件版已成功交叉发布；Windows 桌面启动仍需在 Windows 上验证。
+还原仍会报告升级前已存在的 `NU1903`：`Pi.CodingAgent` 间接依赖的 `YamlDotNet` 18.1.0
+受 [GHSA-r5w3-c3gf-w53h](https://github.com/advisories/GHSA-r5w3-c3gf-w53h) 影响。
+
+### GitHub Actions
+
+[Desktop build and publish](.github/workflows/desktop.yml) 在分支推送、Pull Request 和手动运行时，
+用 `global.json` 指定的 SDK 在 Windows x64 和 macOS arm64 分别还原、构建、测试并执行 Native AOT 发布。
+在 Actions 的运行详情页可下载两个 artifact，内含 `AvaloniaAssistant-aot-win-x64.zip` 和
+`AvaloniaAssistant-aot-osx-arm64.tar.gz`；macOS 请解开内层 `.tar.gz` 以保留执行权限。
+
+正式发版需推送与 `Directory.Build.props` 中应用版本相同的 `v主版本.次版本.修订号` 标签。
+只有两个平台的构建、测试和归档上传均成功，才会为该标签发布 GitHub Release；分支推送、PR 和手动运行都不会发布 Release。
 
 ## 项目结构
 
 ```
 Avalonia-Assistant/
 ├── Avalonia.Assistant.slnx
-├── Directory.Build.props          # net10.0 / 语言版本 / 依赖版本变量 + AOT 条件组
+├── Directory.Build.props          # net11.0 / 语言版本 / 依赖版本变量 + AOT 条件组
 ├── Directory.Build.targets        # AOT 发布时的程序集整体 root
 ├── Directory.Packages.props       # 集中包版本
 ├── src/

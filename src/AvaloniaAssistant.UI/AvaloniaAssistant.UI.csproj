@@ -12,7 +12,6 @@
     <PackageReference Include="TKCode.Arc.Markdown" />
     <PackageReference Include="TKCode.Arc.Highlighting" />
     <PackageReference Include="CommunityToolkit.Mvvm" />
-    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\AvaloniaAssistant.Abstractions\AvaloniaAssistant.Abstractions.csproj" />

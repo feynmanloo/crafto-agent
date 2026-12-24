@@ -133,16 +133,9 @@ public sealed class SessionExportTests
     [Fact]
     public void FileNameStripsInvalidCharacters()
     {
-        var name = SessionExport.SuggestFileName("a/b:c*?\"<>|d");
+        var name = SessionExport.SuggestFileName("a/b:c*d?e\"f<g>h|i\\j\u0001k");
 
-        Assert.DoesNotContain('/', name);
-        Assert.DoesNotContain(':', name);
-        Assert.DoesNotContain('*', name);
-        Assert.DoesNotContain('?', name);
-        Assert.DoesNotContain('"', name);
-        Assert.DoesNotContain('<', name);
-        Assert.DoesNotContain('>', name);
-        Assert.DoesNotContain('|', name);
+        Assert.Equal("a-b-c-d-e-f-g-h-i-j-k", name);
     }
 
     [Fact]
