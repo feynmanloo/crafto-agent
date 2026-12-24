@@ -34,7 +34,7 @@ jobs:
           - rid: osx-arm64
             runner: macos-15
             arch: ARM64
-            extension: tar.gz
+            extension: tar.xz
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -102,14 +102,7 @@ jobs:
       - name: Package macOS executable and runtime files
         if: runner.os == 'macOS'
         shell: bash
-        run: |
-          root=dist/aot-osx-arm64
-          executable="$root/AvaloniaAssistant"
-          test -x "$executable"
-          test "$(lipo -archs "$executable")" = arm64
-          test -f "$root/Assets/export-html/template.html"
-          # Archive the directory to keep the executable bit and adjacent libraries intact.
-          tar -czf dist/AvaloniaAssistant-aot-osx-arm64.tar.gz --exclude=./AvaloniaAssistant.dSYM -C "$root" .
+        run: bash eng/package-osx-arm64.sh
       - name: Upload Native AOT archive
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -139,7 +132,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           windows=release-assets/AvaloniaAssistant-aot-win-x64.zip
-          macos=release-assets/AvaloniaAssistant-aot-osx-arm64.tar.gz
+          macos=release-assets/AvaloniaAssistant-aot-osx-arm64.tar.xz
           test -s "$windows"
           test -s "$macos"
           gh release create --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes --title "$GITHUB_REF_NAME" \

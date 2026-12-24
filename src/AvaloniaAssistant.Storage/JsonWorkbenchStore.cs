@@ -29,7 +29,7 @@ public sealed class JsonWorkbenchStore
             }
 
             var json = await File.ReadAllTextAsync(_file).ConfigureAwait(false);
-            Data = JsonSerializer.Deserialize<WorkbenchData>(json, AssistantJson.Options) ?? new WorkbenchData();
+            Data = JsonSerializer.Deserialize<WorkbenchData>(json, AssistantJson.Context.WorkbenchData) ?? new WorkbenchData();
             Data.ScheduledTasks ??= [];
             Data.RunRecords ??= [];
             Data.LibraryItems ??= [];
@@ -51,7 +51,7 @@ public sealed class JsonWorkbenchStore
             Directory.CreateDirectory(directory);
         }
 
-        var json = JsonSerializer.Serialize(Data, AssistantJson.Options);
+        var json = JsonSerializer.Serialize(Data, AssistantJson.Context.WorkbenchData);
         await File.WriteAllTextAsync(_file, json).ConfigureAwait(false);
     }
 }

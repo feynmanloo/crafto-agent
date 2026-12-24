@@ -29,7 +29,7 @@ public sealed class JsonSessionStore : ISessionStore
             {
                 await using var stream = File.OpenRead(file);
                 var session = await JsonSerializer
-                    .DeserializeAsync<ChatSession>(stream, AssistantJson.Options, cancellationToken)
+                    .DeserializeAsync<ChatSession>(stream, AssistantJson.Context.ChatSession, cancellationToken)
                     .ConfigureAwait(false);
 
                 if (session is not null && !string.IsNullOrWhiteSpace(session.Id))
@@ -61,7 +61,7 @@ public sealed class JsonSessionStore : ISessionStore
             await using (var stream = File.Create(temp))
             {
                 await JsonSerializer
-                    .SerializeAsync(stream, session, AssistantJson.Options, cancellationToken)
+                    .SerializeAsync(stream, session, AssistantJson.Context.ChatSession, cancellationToken)
                     .ConfigureAwait(false);
             }
 

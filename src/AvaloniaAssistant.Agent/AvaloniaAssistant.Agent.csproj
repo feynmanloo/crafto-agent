@@ -6,6 +6,8 @@
     <PackageReference Include="Pi.Agent" />
     <PackageReference Include="DocumentFormat.OpenXml" />
     <PackageReference Include="Pi.CodingAgent" />
+    <!-- Pi.CodingAgent 1.9.0 传递引入的 18.1.0 受 GHSA-r5w3-c3gf-w53h 影响。 -->
+    <PackageReference Include="YamlDotNet" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\AvaloniaAssistant.Abstractions\AvaloniaAssistant.Abstractions.csproj" />

@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using AvaloniaAssistant.Abstractions;
 using Pi.Agent;
 using Pi.Agent.Types;
@@ -48,6 +49,8 @@ internal sealed class CodingSessionFactory
         _ => name,
     };
 
+    // Jint 注册 JS/TS 工具时通过反射调用该接口；仅保留 Pi 程序集不能生成对应的 AOT 调用入口。
+    [DynamicDependency(nameof(IDictionary<string, object>.TryGetValue), typeof(IDictionary<string, object>))]
     public static async Task<AgentSession> CreateAsync(
         AssistantSettings settings,
         string cwd,

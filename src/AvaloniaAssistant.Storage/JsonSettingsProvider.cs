@@ -72,7 +72,7 @@ public sealed class JsonSettingsProvider : ISettingsProvider
         if (JsonNode.Parse(json) is JsonObject root)
         {
             var hasModels = root.ContainsKey("models");
-            settings = root.Deserialize<AssistantSettings>(AssistantJson.Options);
+            settings = root.Deserialize<AssistantSettings>(AssistantJson.Context.AssistantSettings);
 
             if (settings is not null && !hasModels)
             {
@@ -119,7 +119,7 @@ public sealed class JsonSettingsProvider : ISettingsProvider
             await using (stream.ConfigureAwait(false))
             {
                 await JsonSerializer
-                    .SerializeAsync(stream, settings, AssistantJson.Options, cancellationToken)
+                    .SerializeAsync(stream, settings, AssistantJson.Context.AssistantSettings, cancellationToken)
                     .ConfigureAwait(false);
             }
 

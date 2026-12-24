@@ -208,6 +208,21 @@ dotnet run --project src/AvaloniaAssistant.Desktop
 dotnet publish src/AvaloniaAssistant.Desktop -c Release -r win-x64 --self-contained false -o dist/win-x64-framework
 ```
 
+精简自包含 JIT（可选，完整分发输出目录，不需要另装 .NET）：
+
+```bash
+dotnet publish src/AvaloniaAssistant.Desktop -c Release -r win-x64 -p:CompactJit=true -o dist/win-x64-compact
+python -I eng/verify-ui-dependencies.py --artifacts src/AvaloniaAssistant.Desktop/obj --artifacts dist/win-x64-compact
+# 在 Windows 图形桌面上运行，需安装 Python 3 和 Node.js
+python -I eng/smoke-aot.py dist/win-x64-compact/AvaloniaAssistant.exe
+```
+
+`CompactJit` 使用 SDK 的 ILLink 全量裁剪，但保留 `Pi.CodingAgent` 的动态插件注册入口和 JSON 反射支持。
+`Pi.Mcp` 声明的 ASP.NET Core 框架引用不变，实际发布文件由链接器按可达性选择，不手工删除 DLL。
+如果需要动态加载外部 .NET 插件或遇到反射兼容问题，请用普通自包含版：
+`dotnet publish src/AvaloniaAssistant.Desktop -c Release -r win-x64 --self-contained true -o dist/win-x64-standard`。
+每种模式请使用独立的干净输出目录。`CompactJit` 不影响 Native AOT。
+
 自包含单文件（一个 exe，双击就跑，80 MB 量级，具体随依赖版本浮动）：
 
 ```bash
@@ -244,7 +259,13 @@ dotnet publish src/AvaloniaAssistant.Desktop/AvaloniaAssistant.Desktop.csproj -c
 
 # Apple Silicon Mac：安装 Xcode Command Line Tools（xcode-select --install）或完整 Xcode
 dotnet publish src/AvaloniaAssistant.Desktop/AvaloniaAssistant.Desktop.csproj -c Release -r osx-arm64 -p:PublishAot=true -o dist/aot-osx-arm64
+# 从干净的发布目录打包；需安装 xz（brew install xz）
+bash eng/package-osx-arm64.sh
 ```
+
+[打包脚本](eng/package-osx-arm64.sh) 在临时副本中只保留 SkiaSharp 的 ARM64 切片，排除 `.dSYM` 和 `.pdb`，
+再用 `xz -6` 生成 `dist/AvaloniaAssistant-aot-osx-arm64.tar.xz`。原始 `dotnet publish` 目录不变。
+也可传入两个参数：发布目录和位于其外的目标归档路径。解压使用 `tar -xJf <归档路径> -C <空目录>`。
 
 两种发布都需要 .NET 11 SDK，ILCompiler 由 NuGet 自动还原。Native AOT 不支持这两个系统之间交叉发布。
 
@@ -253,10 +274,11 @@ dotnet publish src/AvaloniaAssistant.Desktop/AvaloniaAssistant.Desktop.csproj -c
 
 | 配置 | 作用 |
 | --- | --- |
+| `OptimizationPreference=Size`、`IlcFoldIdenticalMethodBodies=true` | 优先减小原生代码体积并合并相同的方法体，不改变现有程序集根和反射配置 |
 | `JsonSerializerIsReflectionEnabledByDefault=true` | AOT 下默认关闭反射 JSON，必须打开，Pi 包内与本项目 source-gen 上下文链尾的反射兜底才有效 |
-| `IlcGenerateCompleteTypeMetadata=true` + 18 个 `TrimmerRootAssembly` | 保留项目和 Pi 程序集的反射元数据，供 DI、Jint 扩展宿主和动态参数使用 |
-| `AssistantAotJsonContext`（`Abstractions/AotJson.cs`） | 本项目自己的 `AssistantSettings` / `ChatSession` 走 source-gen；只在 `RuntimeFeature.IsDynamicCodeSupported == false` 时挂上，JIT 行为不变 |
-| `NoWarn` IL2xxx / IL3xxx | 完整元数据配置下这些裁剪告警是假阳性，抑制范围仅限 AOT 条件组 |
+| `AotPreserveAll`（默认关闭） | 默认按可达性裁剪。排查问题可带 `-p:AotPreserveAll=true` 恢复 18 个程序集根及完整类型元数据，使用新的输出目录做对比 |
+| `StorageJsonContext` | JIT 与 AOT 共用设置、会话、工作台和专家包的源生成 JSON 契约；工具参数使用 `AssistantAotJsonContext` |
+| `DynamicDependency`（`CodingSessionFactory.CreateAsync`） | 为 Jint 注册插件工具保留 `IDictionary<string, object>.TryGetValue` 的反射调用入口 |
 | `DebugType=none` | 避免 ILC 甩出几百 MB 的 pdb；需要符号用 `-p:DebugType=portable` 覆盖 |
 
 匿名类型在 AOT 下没有可生成的 `JsonTypeInfo`：连接测试与 MCP 握手的请求体改用 `JsonObject`
@@ -282,8 +304,24 @@ HOME="$smoke_dir/home" PI_CODING_AGENT_DIR="$smoke_dir/pi" \
 .NET 11 升级已在 macOS arm64 上验证还原、Release 构建、测试，以及普通版与 Native AOT 的真实桌面启动。
 原生版通过首页、设置、对话和技能页截图检查；设置的无效值会禁用保存，从对话进入设置再返回会回到原任务。
 Windows x64 框架依赖版及自包含单文件版已成功交叉发布；Windows 桌面启动仍需在 Windows 上验证。
-还原仍会报告升级前已存在的 `NU1903`：`Pi.CodingAgent` 间接依赖的 `YamlDotNet` 18.1.0
-受 [GHSA-r5w3-c3gf-w53h](https://github.com/advisories/GHSA-r5w3-c3gf-w53h) 影响。
+`Pi.CodingAgent` 1.9.0 的间接依赖 `YamlDotNet` 已通过 Agent 项目的直接引用提升到 18.1.2，
+修复 [GHSA-r5w3-c3gf-w53h](https://github.com/advisories/GHSA-r5w3-c3gf-w53h)。
+
+### 原生包回归
+
+在有图形桌面的本机安装 Python 3 和 Node.js 后，针对**解压后的可执行文件**运行：
+
+```bash
+check_dir=$(mktemp -d)
+tar -xJf dist/AvaloniaAssistant-aot-osx-arm64.tar.xz -C "$check_dir"
+python3 -I eng/smoke-aot.py "$check_dir/AvaloniaAssistant"
+```
+
+脚本在临时目录创建独立设置、工作区、测试用 TypeScript 插件和 stdio MCP 服务。
+只在临时设置中启用免审批，固定的工具调用来自本机回环地址上的模拟模型，不需要真实密钥。
+检查 Word / Excel 文件往返、文本 PDF / PPTX 读取、扩展工具和 MCP 的实际返回、流式回复与会话落盘。
+这不能替代真实服务、其他插件和不同平台的兼容性验证。构建时不再全局抑制裁剪和 AOT 警告；
+尤其在升级 Pi、Jint 等依赖后，应重新检查告警和执行这组测试。
 
 ### GitHub Actions
 
@@ -291,7 +329,7 @@ Windows x64 框架依赖版及自包含单文件版已成功交叉发布；Windo
 用 `global.json` 指定的 SDK 在 Windows x64 和 macOS arm64 分别还原、构建、测试并执行 Native AOT 发布。
 工作流还会用 `eng/verify-ui-dependencies.py` 扫描依赖图与发布目录，拒绝旧 Avalonia / TKCode.Arc 包和文件。
 在 Actions 的运行详情页可下载两个 artifact，内含 `AvaloniaAssistant-aot-win-x64.zip` 和
-`AvaloniaAssistant-aot-osx-arm64.tar.gz`；macOS 请解开内层 `.tar.gz` 以保留执行权限。
+`AvaloniaAssistant-aot-osx-arm64.tar.xz`；macOS 请解开内层 `.tar.xz` 以保留执行权限。
 
 正式发版需推送与 `Directory.Build.props` 中应用版本相同的 `v主版本.次版本.修订号` 标签。
 只有两个平台的构建、测试和归档上传均成功，才会为该标签发布 GitHub Release；分支推送、PR 和手动运行都不会发布 Release。
@@ -302,7 +340,7 @@ Windows x64 框架依赖版及自包含单文件版已成功交叉发布；Windo
 Avalonia-Assistant/
 ├── Avalonia.Assistant.slnx
 ├── Directory.Build.props          # net11.0 / 语言版本 / 依赖版本变量 + AOT 条件组
-├── Directory.Build.targets        # AOT 发布时的程序集整体 root
+├── Directory.Build.targets        # 按需恢复旧版 AOT 程序集保留范围
 ├── Directory.Packages.props       # 集中包版本
 ├── src/
 │   ├── AvaloniaAssistant.Abstractions/   # 契约与 DTO（零依赖）
@@ -341,7 +379,7 @@ Avalonia-Assistant/
 │   │   ├── Services/AutoStartService.cs   # 开机自启（用户启动文件夹，可测试目录）
 │   │   └── AssistantApp.cs               # AwAUI 原生应用和主窗口生命周期
 │   └── AvaloniaAssistant.Desktop/        # 入口、DI、Arc 初始化
-├── tests/AvaloniaAssistant.Agent.Tests/  # 253 个测试
+├── tests/AvaloniaAssistant.Agent.Tests/  # 254 个测试
 └── docs/
     ├── research.md               # 两个参考项目的结构与集成方式
     ├── migration.md              # 旧功能逐项盘点与取舍
@@ -460,7 +498,7 @@ CodingAgent 提供的内置工具（`tools` allowlist 里固定启用）：
 dotnet test Avalonia.Assistant.slnx
 ```
 
-253 个测试，覆盖：
+254 个测试，覆盖：
 
 - Faux 模型驱动的完整 agent 循环与工具调用；
 - 只读模式拦截、授权拒绝、缺 API Key；
