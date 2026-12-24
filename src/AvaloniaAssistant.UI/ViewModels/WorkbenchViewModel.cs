@@ -514,7 +514,7 @@ public sealed partial class WorkbenchViewModel : ObservableObject, IDisposable
             return;
         }
 
-        await File.WriteAllTextAsync(path, JsonSerializer.Serialize(pack, AssistantJson.Options));
+        await File.WriteAllTextAsync(path, JsonSerializer.Serialize(pack, AssistantJson.Context.ExpertPackData));
         Say($"已导出 {pack.Experts.Count} 个自定义专家到 {path}。");
     }
 
@@ -531,7 +531,7 @@ public sealed partial class WorkbenchViewModel : ObservableObject, IDisposable
         try
         {
             var json = await File.ReadAllTextAsync(path);
-            pack = JsonSerializer.Deserialize<ExpertPack.Pack>(json, AssistantJson.Options);
+            pack = JsonSerializer.Deserialize<ExpertPack.Pack>(json, AssistantJson.Context.ExpertPackData);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         {

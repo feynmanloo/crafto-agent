@@ -122,10 +122,7 @@ internal static class ConnectionProbe
                 {
                     ["model"] = model,
                     ["max_tokens"] = 8,
-                    ["messages"] = new JsonArray
-                    {
-                        new JsonObject { ["role"] = "user", ["content"] = "ping" },
-                    },
+                    ["messages"] = new JsonArray(new JsonObject { ["role"] = "user", ["content"] = "ping" }),
                 }.ToJsonString();
                 return (path, payload, true);
             }
@@ -146,10 +143,7 @@ internal static class ConnectionProbe
                 var payload = new JsonObject
                 {
                     ["model"] = model,
-                    ["messages"] = new JsonArray
-                    {
-                        new JsonObject { ["role"] = "user", ["content"] = "ping" },
-                    },
+                    ["messages"] = new JsonArray(new JsonObject { ["role"] = "user", ["content"] = "ping" }),
                     ["max_tokens"] = 8,
                     ["stream"] = false,
                 }.ToJsonString();

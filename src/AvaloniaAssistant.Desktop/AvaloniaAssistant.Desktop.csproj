@@ -8,6 +8,17 @@
     <ApplicationIcon>..\AvaloniaAssistant.UI\Assets\app.ico</ApplicationIcon>
     <AwAUIUseMarkup>false</AwAUIUseMarkup>
   </PropertyGroup>
+  <!-- 仅供显式选择的自包含 JIT 发布；不改变普通构建或 Native AOT 的保留范围。 -->
+  <PropertyGroup Condition="'$(CompactJit)' == 'true' and '$(PublishAot)' != 'true'">
+    <SelfContained>true</SelfContained>
+    <PublishTrimmed>true</PublishTrimmed>
+    <TrimMode>full</TrimMode>
+    <JsonSerializerIsReflectionEnabledByDefault>true</JsonSerializerIsReflectionEnabledByDefault>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(CompactJit)' == 'true' and '$(PublishAot)' != 'true'">
+    <!-- JIT 下扩展宿主会动态加载工具；完全裁剪会让 TS 插件注册静默失效。 -->
+    <TrimmerRootAssembly Include="Pi.CodingAgent" />
+  </ItemGroup>
   <ItemGroup>
     <PackageReference Include="AwAUI.Desktop.App" />
     <PackageReference Include="AwAUI.Arc.Primitives" />

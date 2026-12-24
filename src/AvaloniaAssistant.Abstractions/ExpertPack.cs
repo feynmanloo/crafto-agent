@@ -4,7 +4,7 @@ namespace AvaloniaAssistant.Abstractions;
 /// 专家包：本地的「专家市场」等价物。导出成 JSON 文件、从 JSON 文件导入，
 /// 可以在几台机器之间搬自己配的专家，不需要云端账号或市场服务。
 /// 这里只放纯数据（Abstractions 不引用任何其它层），JSON 读写由 UI 层用
-/// AssistantJson.Options 完成，AOT 下由 AotJson 登记 Pack 类型。
+/// AssistantJson.Context.ExpertPackData 完成。
 /// </summary>
 public static class ExpertPack
 {

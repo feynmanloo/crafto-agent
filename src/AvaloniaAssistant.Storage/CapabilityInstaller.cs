@@ -173,7 +173,7 @@ public static class CapabilityInstaller
             var array = new JsonArray();
             foreach (var arg in commandArgs)
             {
-                array.Add(arg);
+                array.Add((JsonNode?)arg);
             }
 
             entry["args"] = array;
@@ -375,7 +375,7 @@ public static class CapabilityInstaller
                 var array = new JsonArray();
                 foreach (var arg in normalizedArgs)
                 {
-                    array.Add(arg);
+                    array.Add((JsonNode?)arg);
                 }
 
                 copy["command"] = normalized;
