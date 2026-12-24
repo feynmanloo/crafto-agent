@@ -120,11 +120,9 @@ public static class SessionExport
     public static string SuggestFileName(string title)
     {
         var name = string.IsNullOrWhiteSpace(title) ? "会话" : title.Trim();
-        foreach (var invalid in Path.GetInvalidFileNameChars())
-        {
-            name = name.Replace(invalid, '-');
-        }
-
+        // 导出名在任意平台上都按 Windows 文件名字符限制处理，方便跨平台共享。
+        const string invalidCharacters = "<>:\"/\\|?*";
+        name = new string(name.Select(c => c < ' ' || invalidCharacters.Contains(c) ? '-' : c).ToArray());
         name = name.ReplaceLineEndings(" ").Trim();
         if (name.Length > 60)
         {

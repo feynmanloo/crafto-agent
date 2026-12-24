@@ -1,4 +1,3 @@
-using Avalonia.Threading;
 using AvaloniaAssistant.Abstractions;
 using AvaloniaAssistant.Storage;
 
@@ -13,7 +12,7 @@ public sealed class ScheduledTaskRunner
 {
     private readonly JsonWorkbenchStore _store;
     private readonly Func<ScheduledTask, Task<string?>> _runTask;
-    private readonly DispatcherTimer _timer;
+    private readonly UiTimer _timer;
     private DateTimeOffset _lastCheck;
     private bool _checking;
 
@@ -22,7 +21,7 @@ public sealed class ScheduledTaskRunner
         _store = store;
         _runTask = runTask;
         _lastCheck = DateTimeOffset.Now;
-        _timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(30) };
+        _timer = new UiTimer { Interval = TimeSpan.FromSeconds(30) };
         _timer.Tick += (_, _) => _ = CheckAsync();
     }
 

@@ -6,8 +6,8 @@
 
       * Pi 侧 12 个程序集：与 pi.net 的 AOT 发布配置保持一致，保住它内部
         Jint 扩展宿主、RPC 事件、模型目录等反射路径；
-      * 本项目 6 个程序集：Avalonia 经典绑定（AvaloniaUseCompiledBindingsByDefault=false）
-        靠运行时反射找属性，DI 也靠反射构造服务，裁掉任一块都会在运行期静默失效。
+      * 本项目 6 个程序集：桌面应用及其业务程序集
+        保留 DI 和运行期间接访问的成员，避免裁剪后功能静默失效。
 
     OutputType 在 .targets 里才确定，所以这段必须放在 targets 而不是 props。
   -->

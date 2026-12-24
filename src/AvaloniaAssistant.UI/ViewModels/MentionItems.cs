@@ -1,11 +1,11 @@
-using Avalonia.Media;
-using Avalonia.Media.Imaging;
-using Avalonia.Media.Immutable;
+using AwAUI.Graphics;
+using AwAUI.Imaging;
+using AwA.Arc;
+using AwAUI.Svg;
 using AvaloniaAssistant.Abstractions;
 using AvaloniaAssistant.Storage;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
-using TKCode.Arc;
 
 namespace AvaloniaAssistant.UI.ViewModels;
 
@@ -41,10 +41,10 @@ public sealed partial class PendingImageViewModel : ObservableObject
 /// </summary>
 internal static class FileTypeStyle
 {
-    public static readonly (string Label, IBrush Background, IBrush Foreground) Folder =
+    public static readonly (string Label, string Background, string Foreground) Folder =
         ("文件夹", Tint("#FBF1DE"), Tint("#9A6516"));
 
-    public static (string Label, IBrush Background, IBrush Foreground) For(string extension)
+    public static (string Label, string Background, string Foreground) For(string extension)
     {
         var ext = extension.TrimStart('.').ToLowerInvariant();
         return ext switch
@@ -75,7 +75,7 @@ internal static class FileTypeStyle
     }
 
     /// <summary>颜色要在线程池线程上建（枚举目录时），所以用不可变画刷，别拿 AvaloniaObject 跨线程。</summary>
-    public static IBrush Tint(string hex) => new ImmutableSolidColorBrush(Color.Parse(hex));
+    public static string Tint(string hex) => hex;
 
     private static string Label(string ext)
         => ext.Length <= 5
@@ -183,11 +183,11 @@ public sealed partial class MentionItemViewModel : ObservableObject
         return !IsMissing;
     }
 
-    public IBrush TileBackground { get; private init; } = FileTypeStyle.Tint("#F2F2EF");
+    public string TileBackground { get; private init; } = FileTypeStyle.Tint("#F2F2EF");
 
-    public IBrush IconBrush { get; private init; } = FileTypeStyle.Tint("#6F6F69");
+    public string IconBrush { get; private init; } = FileTypeStyle.Tint("#6F6F69");
 
-    public Geometry Icon => ArcIcons.FileText;
+    public SvgDocument Icon => ArcIcons.FileText;
 
     /// <summary>键盘上下移动时的选中态。</summary>
     [ObservableProperty]

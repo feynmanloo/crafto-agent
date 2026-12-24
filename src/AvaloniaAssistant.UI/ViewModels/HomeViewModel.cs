@@ -1,9 +1,9 @@
+using AwA.Arc;
+using AwAUI.Svg;
 using System.Collections.ObjectModel;
-using Avalonia.Media;
 using AvaloniaAssistant.Abstractions;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
-using TKCode.Arc;
 
 namespace AvaloniaAssistant.UI.ViewModels;
 
@@ -11,7 +11,7 @@ public sealed record SuggestionCardViewModel(
     string Title,
     string Subtitle,
     string Prompt,
-    Geometry Icon);
+    SvgDocument Icon);
 
 public sealed record QuickPromptViewModel(string Label, string Prompt);
 

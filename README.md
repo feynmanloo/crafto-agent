@@ -1,7 +1,7 @@
 # Avalonia Assistant
 
-Windows 桌面 AI 助理。Agent 循环用 [pi.net](https://github.com/AIDotNet/pi.net) 的 **Pi.CodingAgent**，
-界面用 [TKCode.Arc](https://github.com/AIDotNet/TKCode.Arc)，交互参考 WorkBuddy：左侧任务与空间，
+Windows x64 / macOS arm64 桌面 AI 助理。Agent 循环用 [pi.net](https://github.com/AIDotNet/pi.net) 的 **Pi.CodingAgent**，
+界面用 [AwAUI](https://awaui.com/) 和 AwA.Arc，交互参考 WorkBuddy：左侧任务与空间，
 中间对话，右侧结果区，输入框里带模型、权限、模式和工作区选择；首页按场景与类别切换提示词模板。
 
 ![首页](docs/images/home.png)
@@ -112,19 +112,15 @@ Windows 桌面 AI 助理。Agent 循环用 [pi.net](https://github.com/AIDotNet/
 
 ## 两个核心框架
 
-界面用 **TKCode.Arc**，Agent 循环用 **pi.net**，其余选型都是围着这两个补的。
+界面由 **AwAUI + AwA.Arc** 实现，Agent 循环使用 **pi.net**。
 
 | 层 | 框架 | 引用包 | 版本 |
 | --- | --- | --- | --- |
-| UI 框架 | [TKCode.Arc](https://github.com/AIDotNet/TKCode.Arc)（Arc 控件库） | `TKCode.Arc`、`TKCode.Arc.Fonts`、`TKCode.Arc.Markdown`、`TKCode.Arc.Highlighting` | 1.3.3 |
+| UI 框架 | [AwAUI](https://awaui.com/llms.txt) + [AwA.Arc](https://www.nuget.org/packages/AwAUI.Arc.Primitives) | `AwAUI.Desktop.App`、`AwAUI.Arc.Primitives`、`AwAUI.Arc.Fonts`、`AwAUI.Arc.Markdown`、`AwAUI.Arc.Highlighting` | 0.3.16 / 0.3.7 |
 | Agent 框架 | [pi.net](https://github.com/AIDotNet/pi.net)（Pi 的 .NET 移植） | `Pi.CodingAgent`（传递引入 `Pi.Agent` / `Pi.Ai` / `Pi.Mcp` 等） | 1.9.0 |
 
-- **TKCode.Arc 负责界面**：控件、主题、图标字体全部来自 Arc，入口在 `Program.BuildAvaloniaApp`
-  里一次装好——`WithArcFonts()` 加
-  `UseArc(arc => arc.UseArcControls().UseArcMarkdown().UseArcHighlighting())`，
-  页面、样式、VM 都在 `AvaloniaAssistant.UI`。Arc 1.x 起自带控件体系，
-  不再单独引用 `AtomUI.Desktop.Controls`；1.1.1 起 Markdown 与代码高亮也不再在主包里，
-  要各自加包并显式注册，否则围栏代码块退化成纯文本。
+- **AwAUI 负责窗口和布局，AwA.Arc 提供控件、主题、图标、字体、Markdown 与代码高亮**。桌面入口在
+  `src/AvaloniaAssistant.Desktop/Program.cs`，组件在 `src/AvaloniaAssistant.UI/AwaViews/`，使用强类型 C# 而不是 XAML。
 - **pi.net 负责 Agent**：`Sdk.CreateAgentSessionAsync` 装配出 `AgentSession`，技能、MCP、
   上下文压缩、自动重试都由它带着；模型出入仍由本项目自己的 provider 设置决定，
   通过 `ProviderConfigInput.StreamSimple` 直连 `Pi.Ai` 的流式实现，不读 `~/.pi/agent/auth.json`。
@@ -132,19 +128,17 @@ Windows 桌面 AI 助理。Agent 循环用 [pi.net](https://github.com/AIDotNet/
   本项目在它外面串了一层三档权限与授权卡片（`PiAgentRuntime.InstallPermissionHook`）。
   只读模式下连 `edit` 都不会出现在工具集里。
 - **两边只在一个地方碰面**：`AvaloniaAssistant.Desktop` 这个组合根。`UI` 不引用 `Pi.*`，
-  `Agent` 不引用 Avalonia，换掉其中任何一个都不用动另一边。
+  `Agent` 不引用桌面 UI 框架。
 
-两个包都直接走 NuGet，不依赖本机参考仓库路径。早期集成时 Arc 包与本地源码的命名空间差异
-（`AtomUICommunity` vs `AIDotNet`）及踩坑记录见 [docs/research.md](docs/research.md)——
-那段记录对应 Arc 0.x，当前 1.x 统一用 `TKCode.Arc` 命名空间与 `UseArcControls()`。
+包来自 NuGet，不依赖本地参考仓库。旧 Avalonia / TKCode.Arc 已从项目和运行时依赖中移除；
+`AvaloniaAssistant` 仍用于产品和程序集名称、可执行文件名及数据目录，以兼容已有数据和调用方式。
+参阅[桌面 UI 迁移与依赖验收](docs/ui-framework-migration.md)。
 
 ## 其余技术栈
 
 | 层 | 选型 | 版本 |
 | --- | --- | --- |
-| 运行时 | .NET | 10.0（`net10.0`，SDK 10.0.401 验证） |
-| 基础 UI | Avalonia | 12.2.1 |
-| 控件库 | Arc `UseArcControls()`（随 `TKCode.Arc`，不再单独引用 AtomUI） | 1.3.3 |
+| 运行时 | .NET | 11.0（`net11.0`，SDK 11.0.101） |
 | MVVM | CommunityToolkit.Mvvm | 8.4.2 |
 | 语音 | NAudio | 2.2.1 |
 | 办公文档 | DocumentFormat.OpenXml / PdfPig | 3.5.1 / 0.1.16 |
@@ -152,10 +146,22 @@ Windows 桌面 AI 助理。Agent 循环用 [pi.net](https://github.com/AIDotNet/
 
 ## 快速开始
 
-要求：Windows 10/11，.NET 10 SDK（在 10.0.401 上验证）。
+要求：安装 [`global.json`](global.json) 指定的 [.NET 11 SDK](https://dotnet.microsoft.com/download/dotnet/11.0)
+（11.0.101，允许同一 11.0 系列的更新版）。桌面支持 Windows x64 和 macOS arm64；系统版本见
+[.NET 11 支持的操作系统](https://github.com/dotnet/core/blob/main/release-notes/11.0/supported-os.md)。
+语音录制、开机自启、完成提示音和任务栏闪烁目前仅适用于 Windows。
+
+在仓库根目录还原、构建并运行测试：
 
 ```bash
 dotnet restore
+dotnet build Avalonia.Assistant.slnx -c Release
+dotnet test Avalonia.Assistant.slnx -c Release
+```
+
+从源码启动桌面应用：
+
+```bash
 dotnet run --project src/AvaloniaAssistant.Desktop
 ```
 
@@ -193,10 +199,13 @@ dotnet run --project src/AvaloniaAssistant.Desktop
 
 ### 发布
 
-框架依赖（体积小，要求目标机器装了 .NET 10 运行时）：
+下面是 Windows x64 的常规发布命令；macOS arm64 请看后面的 Native AOT。Windows 发布后运行产物目录中的
+`AvaloniaAssistant.exe`，确认应用能打开首页；自包含版请另在未安装 .NET 的环境中确认启动。
+
+框架依赖（体积小，要求目标机器装了 x64 .NET 11 Runtime 和 ASP.NET Core Runtime）：
 
 ```bash
-dotnet publish src/AvaloniaAssistant.Desktop -c Release -r win-x64 --self-contained false
+dotnet publish src/AvaloniaAssistant.Desktop -c Release -r win-x64 --self-contained false -o dist/win-x64-framework
 ```
 
 自包含单文件（一个 exe，双击就跑，80 MB 量级，具体随依赖版本浮动）：
@@ -210,31 +219,34 @@ dotnet publish src/AvaloniaAssistant.Desktop -c Release -r win-x64 --self-contai
   -o dist/win-x64-single
 ```
 
-三个 `Include*` 参数各有用处，少一个就凑不齐单文件：
+以下三个参数用于生成压缩后的单文件：
 
-- `IncludeNativeLibrariesForSelfExtract` —— Avalonia / SkiaSharp / HarfBuzz 的 native 库得一起塞进去
+- `IncludeNativeLibrariesForSelfExtract` —— 发布时需要把随包附带的原生库一起打包
 - `IncludeAllContentForSelfExtract` —— `Pi.CodingAgent` 带了一批内容文件（导出模板、schema、主题），
-  不加这个它们会散落在 exe 旁边，变成「exe + Assets 目录」
+  不加这个它们会散落在 exe 旁边，变成「exe + Assets 目录」。.NET 11 会提示 `NETSDK1244`，
+  因为这个兼容模式也会把托管程序集解包到磁盘；为保留单文件交付，这里继续使用。
 - `EnableCompressionInSingleFile` —— 压到 80 MB 量级，不压约 150 MB
 
-产物目录里只有一个 `AvaloniaAssistant.exe`：native 库的 pdb（`libSkiaSharp.pdb` 就有 96 MB）
-在 `Desktop.csproj` 里被 `DropPdbsFromPublish` 排掉了。
+单文件发布的可执行文件为 `AvaloniaAssistant.exe`。`Desktop.csproj` 的 `DropPdbsFromPublish`
+会排除发布目录中的 PDB 文件。
 
 首次运行时内容文件会解到 `%TEMP%\.net\` 下，之后启动直接复用。
 
 ### Native AOT（原生映像）
 
-pi.net 从 **1.5.2.1** 起支持 Native AOT，本项目跟着提供第三种发布方式：原生 PE 映像，
-不装 .NET 运行时、不带 JIT、启动更快。它是**可选的部署能力**，默认 Debug / Release
-构建与测试完全不走 AOT 配置。
+pi.net 从 **1.5.2.1** 起支持 Native AOT。本项目可发布 Windows x64 的 PE 映像或 macOS arm64 的
+Mach-O 映像，不需要目标机安装 .NET 运行时。默认 Debug / Release 构建与测试不走 AOT 配置。
+在目标系统上执行对应的命令：
 
 ```bash
-dotnet publish src/AvaloniaAssistant.Desktop -c Release -r win-x64 \
-  -p:PublishAot=true -o dist/aot-win-x64
+# Windows x64：安装 VS / Build Tools 的「使用 C++ 的桌面开发」（MSVC x64 + Windows SDK）
+dotnet publish src/AvaloniaAssistant.Desktop/AvaloniaAssistant.Desktop.csproj -c Release -r win-x64 -p:PublishAot=true -o dist/aot-win-x64
+
+# Apple Silicon Mac：安装 Xcode Command Line Tools（xcode-select --install）或完整 Xcode
+dotnet publish src/AvaloniaAssistant.Desktop/AvaloniaAssistant.Desktop.csproj -c Release -r osx-arm64 -p:PublishAot=true -o dist/aot-osx-arm64
 ```
 
-前置条件：.NET 10 SDK、Windows 上的 MSVC `link.exe` + Windows SDK（VS / Build Tools 里的
-「使用 C++ 的桌面开发」），ILCompiler 由 NuGet 自动还原。
+两种发布都需要 .NET 11 SDK，ILCompiler 由 NuGet 自动还原。Native AOT 不支持这两个系统之间交叉发布。
 
 `-p:PublishAot=true` 会激活 [Directory.Build.props](Directory.Build.props) 的条件组和
 [Directory.Build.targets](Directory.Build.targets)：
@@ -242,7 +254,7 @@ dotnet publish src/AvaloniaAssistant.Desktop -c Release -r win-x64 \
 | 配置 | 作用 |
 | --- | --- |
 | `JsonSerializerIsReflectionEnabledByDefault=true` | AOT 下默认关闭反射 JSON，必须打开，Pi 包内与本项目 source-gen 上下文链尾的反射兜底才有效 |
-| `IlcGenerateCompleteTypeMetadata=true` + 18 个 `TrimmerRootAssembly` | 不裁剪任何代码 / 反射元数据，保住 Avalonia 经典绑定、DI、Jint 扩展宿主 |
+| `IlcGenerateCompleteTypeMetadata=true` + 18 个 `TrimmerRootAssembly` | 保留项目和 Pi 程序集的反射元数据，供 DI、Jint 扩展宿主和动态参数使用 |
 | `AssistantAotJsonContext`（`Abstractions/AotJson.cs`） | 本项目自己的 `AssistantSettings` / `ChatSession` 走 source-gen；只在 `RuntimeFeature.IsDynamicCodeSupported == false` 时挂上，JIT 行为不变 |
 | `NoWarn` IL2xxx / IL3xxx | 完整元数据配置下这些裁剪告警是假阳性，抑制范围仅限 AOT 条件组 |
 | `DebugType=none` | 避免 ILC 甩出几百 MB 的 pdb；需要符号用 `-p:DebugType=portable` 覆盖 |
@@ -251,24 +263,45 @@ dotnet publish src/AvaloniaAssistant.Desktop -c Release -r win-x64 \
 直接拼（`ConnectionProbe` / `McpProber`），工具参数的动态序列化走 `AgentJson` 的 source-gen
 options。Pi 内部的反射式 JSON 由 1.5.2.1 自带的 `Aot/AotJson.cs` 覆盖，消费方无需改代码。
 
-产物是 `AvaloniaAssistant.exe`（约 148 MB 原生映像）+ SkiaSharp / HarfBuzz 等 native DLL
-+ `Assets/` 目录——**不是单文件**，native 库无法静态链进原生映像。实测验证方式：
+产物是 `AvaloniaAssistant.exe`（Windows）或 `AvaloniaAssistant`（macOS），以及旁边的原生运行库和
+`Assets/`；**不是单文件**。请完整解压，不要只移动可执行文件。macOS 产物以命令行启动，未打包成
+`.app`，也未做 Developer ID 签名或公证。本机验收可用：
 
 ```bash
-cd dist/aot-win-x64
-./AvaloniaAssistant.exe --screenshot aot-home.png --page home --data-dir .tmp/aot-verify
+# Windows：从仓库根目录的 PowerShell 启动
+./dist/aot-win-x64/AvaloniaAssistant.exe
+
+# macOS：用临时目录隔离数据和工作区；导航到设置页、验证无效输入，保存截图后退出
+smoke_dir=$(mktemp -d)
+mkdir -p "$smoke_dir/home" "$smoke_dir/pi"
+HOME="$smoke_dir/home" PI_CODING_AGENT_DIR="$smoke_dir/pi" \
+  ./dist/aot-osx-arm64/AvaloniaAssistant --data-dir "$smoke_dir/data" \
+  --page settings --settings-invalid --screenshot "$smoke_dir/settings.png"
 ```
 
-首页 / 设置 / 会话 / 工具页都能正常出图，写出的 `settings.json` 与 JIT 版格式一致。
-SDK 10.0.401 自带的 ILCompiler 10.0.12 会报 `NU1903`（GHSA-p3jp-9v83-76w9）审计告警，
-升级到捆绑 10.0.15 的 SDK 即可消除，不影响产物。
+.NET 11 升级已在 macOS arm64 上验证还原、Release 构建、测试，以及普通版与 Native AOT 的真实桌面启动。
+原生版通过首页、设置、对话和技能页截图检查；设置的无效值会禁用保存，从对话进入设置再返回会回到原任务。
+Windows x64 框架依赖版及自包含单文件版已成功交叉发布；Windows 桌面启动仍需在 Windows 上验证。
+还原仍会报告升级前已存在的 `NU1903`：`Pi.CodingAgent` 间接依赖的 `YamlDotNet` 18.1.0
+受 [GHSA-r5w3-c3gf-w53h](https://github.com/advisories/GHSA-r5w3-c3gf-w53h) 影响。
+
+### GitHub Actions
+
+[Desktop build and publish](.github/workflows/desktop.yml) 在分支推送、Pull Request 和手动运行时，
+用 `global.json` 指定的 SDK 在 Windows x64 和 macOS arm64 分别还原、构建、测试并执行 Native AOT 发布。
+工作流还会用 `eng/verify-ui-dependencies.py` 扫描依赖图与发布目录，拒绝旧 Avalonia / TKCode.Arc 包和文件。
+在 Actions 的运行详情页可下载两个 artifact，内含 `AvaloniaAssistant-aot-win-x64.zip` 和
+`AvaloniaAssistant-aot-osx-arm64.tar.gz`；macOS 请解开内层 `.tar.gz` 以保留执行权限。
+
+正式发版需推送与 `Directory.Build.props` 中应用版本相同的 `v主版本.次版本.修订号` 标签。
+只有两个平台的构建、测试和归档上传均成功，才会为该标签发布 GitHub Release；分支推送、PR 和手动运行都不会发布 Release。
 
 ## 项目结构
 
 ```
 Avalonia-Assistant/
 ├── Avalonia.Assistant.slnx
-├── Directory.Build.props          # net10.0 / 语言版本 / 依赖版本变量 + AOT 条件组
+├── Directory.Build.props          # net11.0 / 语言版本 / 依赖版本变量 + AOT 条件组
 ├── Directory.Build.targets        # AOT 发布时的程序集整体 root
 ├── Directory.Packages.props       # 集中包版本
 ├── src/
@@ -302,11 +335,11 @@ Avalonia-Assistant/
 │   │   └── JsonWorkbenchStore.cs         # 定时任务 / 资料库 / 专家的存档
 │   ├── AvaloniaAssistant.Speech/         # NAudio 录音 + 转写
 │   ├── AvaloniaAssistant.UI/             # 窗口、页面、VM、样式
-│   │   ├── Views/                        # MainWindow / Sidebar / Home / Chat / Workbench / Tools / Mcp / Plugins / Settings
+│   │   ├── AwaViews/                     # Shell / Sidebar / Home / Chat / Workbench / Tools / Mcp / Plugins / Settings
 │   │   ├── ViewModels/                   # 命令、会话状态、消息 VM、市场 VM、WorkbenchViewModel
 │   │   ├── Services/ScheduledTaskRunner.cs # 本地定时任务调度器（30 秒轮询）
 │   │   ├── Services/AutoStartService.cs   # 开机自启（用户启动文件夹，可测试目录）
-│   │   └── Styles/                       # Tokens.axaml / AppStyles.axaml
+│   │   └── AssistantApp.cs               # AwAUI 原生应用和主窗口生命周期
 │   └── AvaloniaAssistant.Desktop/        # 入口、DI、Arc 初始化
 ├── tests/AvaloniaAssistant.Agent.Tests/  # 253 个测试
 └── docs/
@@ -326,7 +359,7 @@ UI ──► Abstractions ◄── Agent ──► Pi.CodingAgent ──► Pi.
 ```
 
 - `UI` 不引用任何 `Pi.*`，只消费 `IAssistantRuntime`、`AgentStreamEvent` 与 `AgentCapabilities`；
-- `Agent` 不引用 Avalonia，工具执行结果只返回文本；
+- `Agent` 不引用任何桌面 UI 框架，工具执行结果只返回文本；
 - `Desktop` 是唯一同时认识两边的组合根。
 
 想换 Agent 框架：实现 `IAssistantRuntime` 并在 `Program.cs` 替换注册。
@@ -465,14 +498,7 @@ dotnet run --project src/AvaloniaAssistant.Desktop -- --screenshot out.png --pag
 `mcp` / `plugins` / `tools` 三页的默认等待时间不同（9s / 5s / 11s）——MCP 要真起进程握手、
 插件市场要等 npm 回来、技能页要真加载一次扩展，太早截会拍到「检测中…」；可以用 `--wait <毫秒>` 覆盖。
 
-界面绑定错误不会让编译失败，只会在运行期静默失效。排查时加上环境变量，把 Warning 以上的
-Avalonia 日志（含 `[Warning/Binding]`）打到控制台：
-
-```bash
-AA_LOG_BINDINGS=1 dotnet run --project src/AvaloniaAssistant.Desktop -- --page chat
-```
-
-弹层（Popup / Flyout）挂在另一个 TopLevel 上，截主窗口是看不到的，单独有两个入口：
+以下命令可在截图前打开对应的弹层：
 
 ```bash
 # 把工作区浮层摆进一个无边框窗口再截，检查列表 / 新建 / 搜索三种版式
@@ -609,7 +635,7 @@ dotnet run --project src/AvaloniaAssistant.Desktop -- --run "用三句话介绍�
   想只关扩展、保留技能，得自己改 `settings.json`。
 - **Native AOT 下装不了外部 .NET 插件 DLL**：`AssemblyLoadContext` 需要 JIT，原生映像只能跑
   编译进去的扩展；JavaScript（Jint）扩展、技能、MCP、三个市场都不受影响。默认 JIT 构建仍完整支持。
-- **AOT 产物不是单文件**：SkiaSharp / HarfBuzz 等 native DLL 和 `Assets/` 必须和 exe 放一起，
+- **AOT 产物不是单文件**：随包附带的原生库和 `Assets/` 必须和可执行文件放在一起，
   也不像自包含单文件那样解到 `%TEMP%`；这是原生映像的平台限制，不是打包参数没给全。
 - **会话存档仍是本项目自己的 JSON**：CodingAgent 的会话跑在内存里，压缩结果不跨进程保存；
   重启后由 `sessions/*.json` 的历史重建上下文，压缩收益会重新累计。
@@ -633,7 +659,7 @@ dotnet run --project src/AvaloniaAssistant.Desktop -- --run "用三句话介绍�
   专用模型与权限由 `RunSettingsOverride` 从全局设置派生副本，不改动用户当前选择。
 - **专家是内置档位 + 自定义指令 + 本地专家包**：`导出 / 导入专家包` 是 JSON 文件，可在多台机器间搬；
   自定义专家的指令作为 system-reminder 注入本轮提问，和场景、模式并列生效。
-- **Windows 优先**：代码里对 macOS/Linux 的路径和 shell 做了分支，但只在 Windows 上验证过。
+- **平台范围**：应用发布支持 Windows x64 和 macOS arm64；部分平台功能（例如系统开机自启）仍以 Windows 为主。
 
 ## 与 WorkBuddy 的对齐范围
 
@@ -653,7 +679,7 @@ dotnet run --project src/AvaloniaAssistant.Desktop -- --run "用三句话介绍�
 | 云端沙箱 / 项目云端来源 | 明确不适用 | 需要账号体系与云端执行服务；本项目无服务端、无登录，全部数据留在本机 |
 | 消息推送到企业微信 | 明确不适用 | 需要企业微信应用凭证与服务端中转；本地以系统提醒 + 工作区结果文件替代 |
 | 云端专家市场 | 明确不适用 | 需要服务端目录与账号；本地以专家包导入导出替代 |
-| 概览内置浏览器 | 明确不适用 | Avalonia 无内置 WebView；引 WebView2 会带来大型 native 依赖，与单文件 / Native AOT 发布冲突，改用应用内文档预览 + 系统默认程序 |
+| 概览内置浏览器 | 明确不适用 | 不引入 WebView 运行时；使用应用内文档预览和系统默认程序 |
 | 额度 / 积分 | 明确不适用 | 直连自建 OpenAI 兼容端点，没有平台账户与统一计费口径；界面显示 token 用量 |
 | 助理（手机 / 微信远程任务） | 明确不适用 | 需要账号与消息网关；本应用是单机办公助理 |
 

@@ -1,8 +1,8 @@
-using Avalonia.Media;
+using AwA.Arc;
+using AwAUI.Svg;
 using AvaloniaAssistant.UI.Services;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
-using TKCode.Arc;
 
 namespace AvaloniaAssistant.UI.ViewModels;
 
@@ -46,7 +46,7 @@ public sealed partial class WorkspaceFileViewModel : ObservableObject
 
     public bool HasFolder => Folder.Length > 0;
 
-    public Geometry Icon => IsDirectory ? ArcIcons.Folder : ArcIcons.FileText;
+    public SvgDocument Icon => IsDirectory ? ArcIcons.Folder : ArcIcons.FileText;
 
     public string SizeText
     {

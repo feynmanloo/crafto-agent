@@ -39,7 +39,7 @@
 | `AvaloniaAssistant.Agent` | pi.net 适配、系统提示、工具注册与执行 | `PiAgentRuntime.cs`、`PiStreamFactory.cs`、`Tools/` |
 | `AvaloniaAssistant.Storage` | JSON 设置/会话读写，原子写入 | `JsonSettingsProvider.cs`、`JsonSessionStore.cs`、`AppPaths.cs` |
 | `AvaloniaAssistant.Speech` | NAudio 录音 + 语音转写 | `NAudioVoiceInput.cs` |
-| `AvaloniaAssistant.UI` | 窗口、页面、ViewModel、样式、截图 | `Views/`、`ViewModels/`、`Styles/` |
+| `AvaloniaAssistant.UI` | AwAUI 窗口、AwA.Arc 组件、ViewModel、截图 | `AssistantApp.cs`、`AwaViews/`、`ViewModels/` |
 | `AvaloniaAssistant.Desktop` | 入口、DI、Arc 初始化、参数解析 | `Program.cs` |
 | `AvaloniaAssistant.Agent.Tests` | 循环、工具、HTTP、持久化、技能导入测试 | 6 个测试文件，24 个用例 |
 
@@ -160,7 +160,7 @@ CodingAgent 的内置工具（`read` / `grep` / `find` / `ls` / `edit` / `write`
 ```
 
 - 写入走 `*.tmp` + `File.Move(overwrite)`，避免半截 JSON。
-- 会话 DTO 与 UI 解耦：`ChatSession` / `ChatEntry` / `ToolCallRecord`，不含任何 Avalonia 类型。
+- 会话 DTO 与 UI 解耦：`ChatSession` / `ChatEntry` / `ToolCallRecord`，不含桌面 UI 类型。
 - `settings.json` 里的 API Key 目前是明文；这是已知边界，见 `README` 的“已知边界”。
 
 ## 7. UI 结构
@@ -213,8 +213,8 @@ UI 的技能页与系统提示里的工具清单都会自动更新。
 ### 加一个页面
 
 1. 写 `XxxViewModel`；
-2. 写 `XxxView.axaml`，构造函数里 `AvaloniaXamlLoader.Load(this)`；
-3. 在 `App.axaml` 的 `Application.DataTemplates` 里加一条 `DataType → View`；
+2. 在 `AwaViews/` 里新增强类型 AwAUI `Component`，用 `Build()` 组合 Arc 控件和其他节点；
+3. 在 `AwaShell` 的页面分支加入 `ViewModel → Component`，为状态独立的实例设置 `Key`；
 4. 在 `MainWindowViewModel` 里给一个 `CurrentPage = new XxxViewModel(this)` 的命令。
 
 ### 换掉 Agent 框架
@@ -224,9 +224,9 @@ UI 的技能页与系统提示里的工具清单都会自动更新。
 ## 9. 线程模型
 
 - `PiAgentRuntime.RunAsync` 在后台任务里跑 Pi 的循环，事件写进无界 `Channel`；
-- UI 的 `await foreach` 在 Avalonia 同步上下文里消费，所以 ViewModel 更新天然在 UI 线程；
-- `IToolApprovalGate` 可能从后台线程调用，实现里用 `Dispatcher.UIThread` 切回 UI；
-- 文本增量在 `AssistantMessageViewModel` 里用 55ms 的 `DispatcherTimer` 批量刷新，
+- UI 的 `await foreach` 在 AwAUI 同步上下文里消费，ViewModel 更新留在 UI 线程；
+- `IToolApprovalGate` 可能从后台线程调用，实现通过 `Ui.OnUiAsync` 切回原生窗口的 dispatcher；
+- 文本增量在 `AssistantMessageViewModel` 里用 55ms 的 `UiTimer` 批量刷新，
   避免每个 token 都重新解析 Markdown。
 
 ## 10. 测试

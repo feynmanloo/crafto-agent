@@ -1,11 +1,11 @@
+using AwA.Arc;
+using AwAUI.Svg;
 using System.Collections.ObjectModel;
-using Avalonia.Media;
 using AvaloniaAssistant.Abstractions;
 using AvaloniaAssistant.Storage;
 using AvaloniaAssistant.UI.Services;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
-using TKCode.Arc;
 
 namespace AvaloniaAssistant.UI.ViewModels;
 
@@ -39,11 +39,11 @@ public sealed partial class ToolItemViewModel : ObservableObject
 
     public string Category => Info.Category;
 
-    public Geometry Icon { get; }
+    public SvgDocument Icon { get; }
 
-    public IBrush AccentBrush { get; }
+    public string AccentBrush { get; }
 
-    public IBrush TileBrush { get; }
+    public string TileBrush { get; }
 
     public string ApprovalText => Info.RequiresApproval ? "需要确认" : "自动执行";
 
@@ -432,9 +432,9 @@ public sealed partial class ToolsViewModel : ObservableObject
     public bool NoticeIsError { get; private set; }
 
     /// <summary>提示条配色：装成功是绿的，失败是红的。</summary>
-    public IBrush NoticeBackground => Brush.Parse(NoticeIsError ? "#FBEAE8" : "#EAF4EA");
+    public string NoticeBackground => NoticeIsError ? "#FBEAE8" : "#EAF4EA";
 
-    public IBrush NoticeForeground => Brush.Parse(NoticeIsError ? "#B3261E" : "#2E7D32");
+    public string NoticeForeground => NoticeIsError ? "#B3261E" : "#2E7D32";
 
     partial void OnNoticeChanged(string? value) => OnPropertyChanged(nameof(HasNotice));
 
@@ -735,7 +735,7 @@ public sealed record SkillPreview(string Name, string Path, string Content);
 /// <summary>给分类配一套图标和配色，让卡片像一列有辨识度的技能。</summary>
 internal static class ToolPalette
 {
-    private sealed record Entry(string[] Categories, Func<Geometry> Glyph, string Accent, string Tile);
+    private sealed record Entry(string[] Categories, Func<SvgDocument> Glyph, string Accent, string Tile);
 
     private static readonly Entry[] Entries =
     [
@@ -747,10 +747,10 @@ internal static class ToolPalette
         new(["任务"], () => ArcIcons.Play, "#2F6FED", "#E8F0FE"),
     ];
 
-    private static readonly Dictionary<string, (Geometry Icon, IBrush Accent, IBrush Tile)> s_cache =
+    private static readonly Dictionary<string, (SvgDocument Icon, string Accent, string Tile)> s_cache =
         new(StringComparer.Ordinal);
 
-    public static (Geometry Icon, IBrush Accent, IBrush Tile) For(string category, bool requiresApproval)
+    public static (SvgDocument Icon, string Accent, string Tile) For(string category, bool requiresApproval)
     {
         if (s_cache.TryGetValue(category, out var cached))
         {
@@ -767,7 +767,5 @@ internal static class ToolPalette
         return result;
     }
 
-#pragma warning disable CS8603 // Geometry 来自 ArcIcons，永不为空
-    private static IBrush Get(string hex) => Brush.Parse(hex);
-#pragma warning restore CS8603
+    private static string Get(string hex) => hex;
 }

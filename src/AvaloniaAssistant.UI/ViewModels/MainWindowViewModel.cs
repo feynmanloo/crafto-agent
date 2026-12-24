@@ -1,5 +1,4 @@
 using System.Collections.ObjectModel;
-using Avalonia.Threading;
 using AvaloniaAssistant.Abstractions;
 using AvaloniaAssistant.Storage;
 using AvaloniaAssistant.UI.Services;
@@ -42,10 +41,12 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
     public bool HasSidebarNotice => !string.IsNullOrWhiteSpace(SidebarNotice);
 
-    private readonly DispatcherTimer _sidebarNoticeTimer;
+    private readonly UiTimer _sidebarNoticeTimer;
 
     /// <summary>每分钟把侧栏的相对时间重算一遍；跨天时还要重排「今天 / 昨天」。</summary>
-    private readonly DispatcherTimer _relativeTimeTimer;
+    private readonly UiTimer _relativeTimeTimer;
+
+    private (string Path, bool Active, bool Expanded)[] _workspaceLayout = [];
 
     private DateOnly _lastGroupDate = DateOnly.FromDateTime(DateTime.Now);
 
@@ -76,11 +77,11 @@ public sealed partial class MainWindowViewModel : ObservableObject
         Workbench = new JsonWorkbenchStore();
         WorkbenchReady = InitializeWorkbenchAsync();
 
-        _relativeTimeTimer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(1) };
+        _relativeTimeTimer = new UiTimer { Interval = TimeSpan.FromMinutes(1) };
         _relativeTimeTimer.Tick += (_, _) => RefreshRelativeTimes();
         _relativeTimeTimer.Start();
 
-        _sidebarNoticeTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(6) };
+        _sidebarNoticeTimer = new UiTimer { Interval = TimeSpan.FromSeconds(6) };
         _sidebarNoticeTimer.Tick += (_, _) =>
         {
             _sidebarNoticeTimer.Stop();
@@ -94,7 +95,11 @@ public sealed partial class MainWindowViewModel : ObservableObject
             OnPropertyChanged(nameof(IsConfigured));
             OnPropertyChanged(nameof(UserName));
             OnPropertyChanged(nameof(UserInitial));
-            _ = ReloadWorkspacesAsync();
+            // 保存窗口位置、模型或最后打开的任务不改变空间列表；不要重建现有行。
+            if (!_workspaceLayout.SequenceEqual(GetWorkspaceLayout(Settings)))
+            {
+                RebuildSidebar();
+            }
         });
     }
 
@@ -1324,9 +1329,13 @@ public sealed partial class MainWindowViewModel : ObservableObject
         }
     }
 
+    private static IEnumerable<(string Path, bool Active, bool Expanded)> GetWorkspaceLayout(AssistantSettings settings)
+        => WorkspacePaths(settings).Select(path => (path, SamePath(path, settings.WorkspacePath), !IsCollapsed(settings, path)));
+
     private void RebuildSidebar()
     {
         var settings = Settings;
+        _workspaceLayout = GetWorkspaceLayout(settings).ToArray();
         var activeId = (CurrentPage as ChatViewModel)?.Session.Id;
         var query = SessionQuery.Trim();
 

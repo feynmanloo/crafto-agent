@@ -1,7 +1,5 @@
 using System.Collections.ObjectModel;
 using System.Text.Json.Nodes;
-using Avalonia.Media;
-using Avalonia.Threading;
 using AvaloniaAssistant.Abstractions;
 using AvaloniaAssistant.Storage;
 using AvaloniaAssistant.UI.Services;
@@ -57,11 +55,11 @@ public sealed partial class McpServerCardViewModel : ObservableObject
     private static string Shorten(string text)
         => text.Length <= 40 ? text : text[..40] + "…";
 
-    public IBrush StatusBrush => IsChecking || Connected is null
-        ? Brush.Parse("#8A8A82")
+    public string StatusBrush => IsChecking || Connected is null
+        ? "#8A8A82"
         : Connected == true
-            ? Brush.Parse("#2E7D32")
-            : Brush.Parse("#B3261E");
+            ? "#2E7D32"
+            : "#B3261E";
 
     public bool ShowRetry => !IsChecking;
 
@@ -176,7 +174,7 @@ public sealed partial class McpViewModel : ObservableObject
     /// <summary>撤销条目：这一条自己的原文，加上删除前后的整份文件文本（撤销要原样写回去）。</summary>
     private (string Name, string Json, byte[] OriginalBytes, byte[] AfterBytes)? _undoEntry;
 
-    private DispatcherTimer? _undoTimer;
+    private UiTimer? _undoTimer;
 
     /// <summary>表单标题和保存按钮：编辑和新增要说清自己在干什么。</summary>
     public string FormTitle => _editingName is null ? "添加 MCP 服务端（stdio）" : $"编辑「{_editingName}」";
@@ -380,9 +378,9 @@ public sealed partial class McpViewModel : ObservableObject
     public bool NoticeIsError { get; private set; }
 
     /// <summary>提示条配色：导入成功是绿的，失败是红的。</summary>
-    public IBrush NoticeBackground => Brush.Parse(NoticeIsError ? "#FBEAE8" : "#EAF4EA");
+    public string NoticeBackground => NoticeIsError ? "#FBEAE8" : "#EAF4EA";
 
-    public IBrush NoticeForeground => Brush.Parse(NoticeIsError ? "#B3261E" : "#2E7D32");
+    public string NoticeForeground => NoticeIsError ? "#B3261E" : "#2E7D32";
 
     partial void OnNoticeChanged(string? value) => OnPropertyChanged(nameof(HasNotice));
 
@@ -742,7 +740,7 @@ public sealed partial class McpViewModel : ObservableObject
         OnPropertyChanged(nameof(UndoText));
 
         _undoTimer?.Stop();
-        _undoTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(10) };
+        _undoTimer = new UiTimer { Interval = TimeSpan.FromSeconds(10) };
         _undoTimer.Tick += (_, _) =>
         {
             ClearUndo();
