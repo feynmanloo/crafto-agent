@@ -1,4 +1,3 @@
-using Avalonia.Media;
 using AvaloniaAssistant.Abstractions;
 
 namespace AvaloniaAssistant.UI.ViewModels;
@@ -9,12 +8,12 @@ namespace AvaloniaAssistant.UI.ViewModels;
 /// </summary>
 public sealed class PlanStepViewModel
 {
-    private static readonly IBrush DoneBrush = new SolidColorBrush(Color.Parse("#9C9C94"));
-    private static readonly IBrush ActiveBrush = new SolidColorBrush(Color.Parse("#A15C07"));
-    private static readonly IBrush PendingBrush = new SolidColorBrush(Color.Parse("#6F6F69"));
+    private static readonly string DoneBrush = "#9C9C94";
+    private static readonly string ActiveBrush = "#A15C07";
+    private static readonly string PendingBrush = "#6F6F69";
 
     /// <summary>正在做的那一步用正文色，比待办更重，扫一眼就知道现在到哪。</summary>
-    private static readonly IBrush CurrentTextBrush = new SolidColorBrush(Color.Parse("#1D1D1B"));
+    private static readonly string CurrentTextBrush = "#1D1D1B";
 
     public PlanStepViewModel(PlanStep step, int index)
     {
@@ -46,13 +45,13 @@ public sealed class PlanStepViewModel
     };
 
     /// <summary>做完的步骤划一道线，让剩下的更显眼。</summary>
-    public TextDecorationCollection? Decorations => IsDone ? TextDecorations.Strikethrough : null;
+    public string? Decorations => IsDone ? "line-through" : null;
 
-    public IBrush Foreground => IsDone
+    public string Foreground => IsDone
         ? DoneBrush
         : IsCurrent ? CurrentTextBrush : PendingBrush;
 
-    public IBrush GlyphBrush => Status switch
+    public string GlyphBrush => Status switch
     {
         PlanStepStatus.Done => DoneBrush,
         PlanStepStatus.InProgress => ActiveBrush,

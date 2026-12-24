@@ -1,5 +1,4 @@
 using System.Collections.ObjectModel;
-using Avalonia.Media;
 using AvaloniaAssistant.Abstractions;
 using AvaloniaAssistant.UI.Services;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -20,12 +19,12 @@ public enum DiffLineKind
 /// </summary>
 public sealed class DiffLineViewModel
 {
-    private static readonly IBrush AddedBackground = new SolidColorBrush(Color.Parse("#EAF4EA"));
-    private static readonly IBrush RemovedBackground = new SolidColorBrush(Color.Parse("#FBEAE8"));
-    private static readonly IBrush AddedForeground = new SolidColorBrush(Color.Parse("#2E7D32"));
-    private static readonly IBrush RemovedForeground = new SolidColorBrush(Color.Parse("#B3261E"));
-    private static readonly IBrush ContextForeground = new SolidColorBrush(Color.Parse("#6F6F69"));
-    private static readonly IBrush HunkForeground = new SolidColorBrush(Color.Parse("#6F6F69"));
+    private static readonly string AddedBackground = "#EAF4EA";
+    private static readonly string RemovedBackground = "#FBEAE8";
+    private static readonly string AddedForeground = "#2E7D32";
+    private static readonly string RemovedForeground = "#B3261E";
+    private static readonly string ContextForeground = "#6F6F69";
+    private static readonly string HunkForeground = "#6F6F69";
 
     public DiffLineViewModel(string text, DiffLineKind kind)
     {
@@ -42,7 +41,7 @@ public sealed class DiffLineViewModel
         {
             DiffLineKind.Added => AddedBackground,
             DiffLineKind.Removed => RemovedBackground,
-            _ => Brushes.Transparent,
+            _ => "transparent",
         };
     }
 
@@ -50,9 +49,9 @@ public sealed class DiffLineViewModel
 
     public DiffLineKind Kind { get; }
 
-    public IBrush Foreground { get; }
+    public string Foreground { get; }
 
-    public IBrush Background { get; }
+    public string Background { get; }
 
     public bool IsHunk => Kind == DiffLineKind.Hunk;
 }
@@ -102,11 +101,11 @@ public sealed partial class ArtifactViewModel : ObservableObject
         : $"{Record.FullPath}{Environment.NewLine}由 {Tool} 写入";
 
     /// <summary>创建、修改、删除三种用不同的颜色角标，扫一眼就能分出来。</summary>
-    public IBrush KindBrush => Record.Kind switch
+    public string KindBrush => Record.Kind switch
     {
-        FileChangeKind.Created => new SolidColorBrush(Color.Parse("#2E7D32")),
-        FileChangeKind.Deleted => new SolidColorBrush(Color.Parse("#B3261E")),
-        _ => new SolidColorBrush(Color.Parse("#6F6F69")),
+        FileChangeKind.Created => "#2E7D32",
+        FileChangeKind.Deleted => "#B3261E",
+        _ => "#6F6F69",
     };
 
     public ObservableCollection<DiffLineViewModel> Lines { get; }

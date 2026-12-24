@@ -1,16 +1,13 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <RootNamespace>AvaloniaAssistant.UI</RootNamespace>
-    <AvaloniaUseCompiledBindingsByDefault>false</AvaloniaUseCompiledBindingsByDefault>
-    <NoWarn>$(NoWarn);AVLN3001</NoWarn>
+    <AwAUIUseMarkup>false</AwAUIUseMarkup>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="Avalonia" />
-    <PackageReference Include="Avalonia.Fonts.Inter" />
-    <PackageReference Include="TKCode.Arc" />
-    <PackageReference Include="TKCode.Arc.Fonts" />
-    <PackageReference Include="TKCode.Arc.Markdown" />
-    <PackageReference Include="TKCode.Arc.Highlighting" />
+    <PackageReference Include="AwAUI.Render" />
+    <PackageReference Include="AwAUI.Arc.Primitives" />
+    <PackageReference Include="AwAUI.Arc.Markdown" />
+    <PackageReference Include="AwAUI.Arc.Highlighting" />
     <PackageReference Include="CommunityToolkit.Mvvm" />
   </ItemGroup>
   <ItemGroup>
@@ -18,7 +15,6 @@
     <ProjectReference Include="..\AvaloniaAssistant.Storage\AvaloniaAssistant.Storage.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <AvaloniaResource Include="Assets\app.ico" />
-    <AvaloniaResource Include="Assets\app.png" />
+    <EmbeddedResource Include="Assets\app.png" LogicalName="Crafto.AppIcon.png" />
   </ItemGroup>
 </Project>

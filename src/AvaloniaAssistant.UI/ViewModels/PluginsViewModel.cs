@@ -1,5 +1,4 @@
 using System.Collections.ObjectModel;
-using Avalonia.Media;
 using AvaloniaAssistant.Abstractions;
 using AvaloniaAssistant.UI.Services;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -54,9 +53,9 @@ public sealed partial class InstalledPluginViewModel : ObservableObject
                 ? "没有扩展入口（技能 / 提示词 / 主题类包）"
                 : $"扩展 {Info.Extensions.Count} 个 · {string.Join("、", Info.Extensions)}";
 
-    public IBrush DetailBrush => IsMissing
-        ? Brush.Parse("#A15C07")
-        : IsEnabled ? Brush.Parse("#6F6F69") : Brush.Parse("#9C9C94");
+    public string DetailBrush => IsMissing
+        ? "#A15C07"
+        : IsEnabled ? "#6F6F69" : "#9C9C94";
 
     [ObservableProperty]
     private bool isConfirmingRemove;
@@ -810,9 +809,9 @@ public sealed partial class PluginsViewModel : ObservableObject
 
     public bool NoticeIsError { get; private set; }
 
-    public IBrush NoticeBackground => Brush.Parse(NoticeIsError ? "#FBEAE8" : "#EAF4EA");
+    public string NoticeBackground => NoticeIsError ? "#FBEAE8" : "#EAF4EA";
 
-    public IBrush NoticeForeground => Brush.Parse(NoticeIsError ? "#B3261E" : "#2E7D32");
+    public string NoticeForeground => NoticeIsError ? "#B3261E" : "#2E7D32";
 
     partial void OnNoticeChanged(string? value) => OnPropertyChanged(nameof(HasNotice));
 

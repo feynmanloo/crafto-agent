@@ -1,14 +1,15 @@
+using AvaloniaAssistant.UI.Services;
+using AwAUI.Graphics;
+using AwAUI.Imaging;
+using AwA.Arc;
+using AwAUI.Svg;
 using System.Collections.ObjectModel;
 using System.Collections.Specialized;
 using System.Text;
 using System.Text.Json;
-using Avalonia.Media;
-using Avalonia.Media.Imaging;
-using Avalonia.Threading;
 using AvaloniaAssistant.Abstractions;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
-using ArcIcons = TKCode.Arc.ArcIcons;
 
 namespace AvaloniaAssistant.UI.ViewModels;
 
@@ -69,8 +70,10 @@ public sealed partial class UserMessageViewModel : MessageViewModel
                     continue;
                 }
 
-                using var stream = File.OpenRead(image.Path);
-                thumbnails.Add(new ChatImageThumbnail(image, Bitmap.DecodeToWidth(stream, 120)));
+                using var decoded = ImageDecoder.Load(image.Path);
+                var width = Math.Min(decoded.Width, 120);
+                var height = Math.Max(1, (int)Math.Round(decoded.Height * (double)width / decoded.Width));
+                thumbnails.Add(new ChatImageThumbnail(image, UiImages.Resize(decoded, width, height)));
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
             {
@@ -201,7 +204,7 @@ public sealed partial class ToolCallViewModel : ObservableObject
     /// <summary>对话流里那一行字，形如「执行命令：dotnet build」。</summary>
     public string Summary => Target.Length == 0 ? Label : $"{Label}：{Target}";
 
-    public Geometry Icon => Name switch
+    public SvgDocument Icon => Name switch
     {
         "run_command" => ArcIcons.Command,
         "read_file" => ArcIcons.FileText,
@@ -298,13 +301,13 @@ public sealed partial class ToolCallViewModel : ObservableObject
 
     public string StatusText => IsRunning ? "运行中" : IsAborted ? "已中断" : IsError ? "失败" : "完成";
 
-    public IBrush StatusBrush => IsRunning
-        ? new SolidColorBrush(Color.Parse("#8A8A82"))
+    public string StatusBrush => IsRunning
+        ? "#8A8A82"
         : IsError
-            ? new SolidColorBrush(Color.Parse("#B3261E"))
+            ? "#B3261E"
             : IsAborted
-                ? new SolidColorBrush(Color.Parse("#8A8A82"))
-                : new SolidColorBrush(Color.Parse("#2E7D32"));
+                ? "#8A8A82"
+                : "#2E7D32";
 
     public string DurationText => DurationMs is null ? string.Empty : $"{DurationMs} ms";
 
@@ -393,7 +396,7 @@ public sealed partial class AssistantMessageViewModel : MessageViewModel
 {
     private readonly StringBuilder _text = new();
     private readonly StringBuilder _reasoning = new();
-    private DispatcherTimer? _flushTimer;
+    private UiTimer? _flushTimer;
 
     public AssistantMessageViewModel()
     {
@@ -506,7 +509,7 @@ public sealed partial class AssistantMessageViewModel : MessageViewModel
     [ObservableProperty]
     private string copyLabel = "复制";
 
-    private DispatcherTimer? _copyTimer;
+    private UiTimer? _copyTimer;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowActions))]
@@ -597,7 +600,7 @@ public sealed partial class AssistantMessageViewModel : MessageViewModel
         // 复制没有回执，用户会以为没点上，再点一次。
         CopyLabel = "已复制";
         _copyTimer?.Stop();
-        _copyTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1.6) };
+        _copyTimer = new UiTimer { Interval = TimeSpan.FromSeconds(1.6) };
         _copyTimer.Tick += (_, _) =>
         {
             _copyTimer?.Stop();
@@ -624,7 +627,7 @@ public sealed partial class AssistantMessageViewModel : MessageViewModel
             return;
         }
 
-        _flushTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(55) };
+        _flushTimer = new UiTimer { Interval = TimeSpan.FromMilliseconds(55) };
         _flushTimer.Tick += (_, _) => Flush();
         _flushTimer.Start();
     }

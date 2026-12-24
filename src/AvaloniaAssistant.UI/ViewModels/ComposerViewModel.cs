@@ -1,9 +1,7 @@
+using AwAUI.Graphics;
+using AwAUI.Imaging;
 using System.Collections.ObjectModel;
 using System.Text.RegularExpressions;
-using Avalonia;
-using Avalonia.Media;
-using Avalonia.Media.Imaging;
-using Avalonia.Threading;
 using AvaloniaAssistant.Abstractions;
 using AvaloniaAssistant.Storage;
 using AvaloniaAssistant.UI.Services;
@@ -255,7 +253,7 @@ public sealed partial class ComposerViewModel : ObservableObject, IDisposable
 
     public bool HasImageError => !string.IsNullOrWhiteSpace(ImageError);
 
-    private DispatcherTimer? _imageErrorTimer;
+    private UiTimer? _imageErrorTimer;
 
     /// <summary>图片没能落盘：写在输入框下面，几秒后自己消失，不长期占位置。</summary>
     public void NotifyImageError(string message)
@@ -263,7 +261,7 @@ public sealed partial class ComposerViewModel : ObservableObject, IDisposable
         ImageError = message;
 
         _imageErrorTimer?.Stop();
-        _imageErrorTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(6) };
+        _imageErrorTimer = new UiTimer { Interval = TimeSpan.FromSeconds(6) };
         _imageErrorTimer.Tick += (_, _) =>
         {
             _imageErrorTimer?.Stop();
@@ -281,9 +279,9 @@ public sealed partial class ComposerViewModel : ObservableObject, IDisposable
             ? "正在生成，本轮结束后可用"
             : IsRecording ? "停止并转写" : "语音输入";
 
-    public IBrush MicBrush => IsRecording
-        ? new SolidColorBrush(Color.Parse("#B3261E"))
-        : new SolidColorBrush(Color.Parse("#6F6F69"));
+    public string MicBrush => IsRecording
+        ? "#B3261E"
+        : "#6F6F69";
 
     public bool ShowStop => IsBusy;
 
@@ -358,9 +356,9 @@ public sealed partial class ComposerViewModel : ObservableObject, IDisposable
     public bool IsReadOnlyMode => _settings.Current.Permission == PermissionMode.ReadOnly;
 
     /// <summary>完全访问用警示色，平时跟普通 pill 一样低调。</summary>
-    public IBrush PermissionForeground => _settings.Current.Permission == PermissionMode.FullAccess
-        ? new SolidColorBrush(Color.Parse("#8A4B00"))
-        : new SolidColorBrush(Color.Parse("#6F6F69"));
+    public string PermissionForeground => _settings.Current.Permission == PermissionMode.FullAccess
+        ? "#8A4B00"
+        : "#6F6F69";
 
     /// <summary>完全访问时在输入框下方给一条常驻提醒。</summary>
     public bool ShowFullAccessNotice => _settings.Current.Permission == PermissionMode.FullAccess;
@@ -868,7 +866,7 @@ public sealed partial class ComposerViewModel : ObservableObject, IDisposable
     {
         try
         {
-            return await Task.Run(() => new Bitmap(path));
+            return await Task.Run(() => ImageDecoder.Load(path));
         }
         catch
         {
@@ -884,7 +882,7 @@ public sealed partial class ComposerViewModel : ObservableObject, IDisposable
 
     public bool HasDropNotice => !string.IsNullOrWhiteSpace(DropNotice);
 
-    private DispatcherTimer? _dropNoticeTimer;
+    private UiTimer? _dropNoticeTimer;
 
     /// <summary>拖放提示只占一会儿，几秒后自己消失，不长期压在输入框下面。</summary>
     public void NotifyDropNotice(string message)
@@ -892,7 +890,7 @@ public sealed partial class ComposerViewModel : ObservableObject, IDisposable
         DropNotice = message;
 
         _dropNoticeTimer?.Stop();
-        _dropNoticeTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(6) };
+        _dropNoticeTimer = new UiTimer { Interval = TimeSpan.FromSeconds(6) };
         _dropNoticeTimer.Tick += (_, _) =>
         {
             _dropNoticeTimer?.Stop();
@@ -991,8 +989,8 @@ public sealed partial class ComposerViewModel : ObservableObject, IDisposable
             var id = Guid.NewGuid().ToString("n")[..12];
             var path = Path.Combine(AppPaths.Images, id + ".png");
 
-            var sourceWidth = bitmap.PixelSize.Width;
-            var sourceHeight = bitmap.PixelSize.Height;
+            var sourceWidth = bitmap.Width;
+            var sourceHeight = bitmap.Height;
             var scale = Math.Min(1d, MaxImageEdge / (double)Math.Max(sourceWidth, sourceHeight));
 
             Bitmap? scaled = null;
@@ -1003,15 +1001,13 @@ public sealed partial class ComposerViewModel : ObservableObject, IDisposable
             {
                 storedWidth = Math.Max(1, (int)Math.Round(sourceWidth * scale));
                 storedHeight = Math.Max(1, (int)Math.Round(sourceHeight * scale));
-                scaled = bitmap.CreateScaledBitmap(
-                    new PixelSize(storedWidth, storedHeight),
-                    BitmapInterpolationMode.HighQuality);
+                scaled = UiImages.Resize(bitmap, storedWidth, storedHeight);
                 stored = scaled;
             }
 
             try
             {
-                stored.Save(path, PngBitmapEncoderOptions.Default);
+                PngCodec.Save(stored, path);
             }
             finally
             {
@@ -1395,14 +1391,14 @@ public sealed partial class ComposerViewModel : ObservableObject, IDisposable
         UpdateActivity();
     }
 
-    private DispatcherTimer? _recordingTicker;
+    private UiTimer? _recordingTicker;
     private DateTimeOffset _recordingStartedAt;
 
     private void StartRecordingTicker()
     {
         _recordingStartedAt = DateTimeOffset.Now;
         _recordingTicker?.Stop();
-        _recordingTicker = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        _recordingTicker = new UiTimer { Interval = TimeSpan.FromSeconds(1) };
         _recordingTicker.Tick += async (_, _) =>
         {
             if (DateTimeOffset.Now - _recordingStartedAt >= MaxRecordingDuration)
@@ -1468,7 +1464,7 @@ public sealed partial class ComposerViewModel : ObservableObject, IDisposable
         // 设置保存的 Changed 是从保存所在的线程上抛出来的（SaveAsync 内部全程 ConfigureAwait(false)），
         // 这里直接往下走就会用后台线程清 Models、触发命令的 CanExecuteChanged，
         // 绑定的按钮一读 Command 属性就是「该对象归另一个线程所有」。统一回 UI 线程再刷。
-        if (!Dispatcher.UIThread.CheckAccess())
+        if (!Ui.CheckAccess())
         {
             Ui.Post(Refresh);
             return;

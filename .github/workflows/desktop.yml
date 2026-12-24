@@ -83,12 +83,19 @@ jobs:
         run: |
           dotnet publish src/AvaloniaAssistant.Desktop/AvaloniaAssistant.Desktop.csproj -c Release -r $env:RID -p:PublishAot=true -o "dist/aot-$env:RID"
 
+      - name: Reject retired UI libraries in the resolved graph and published output
+        env:
+          RID: ${{ matrix.rid }}
+        shell: pwsh
+        run: |
+          python eng/verify-ui-dependencies.py --artifacts src/AvaloniaAssistant.Desktop/obj --artifacts "dist/aot-$env:RID"
+
       - name: Package Windows executable and runtime files
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
           $root = 'dist/aot-win-x64'
-          foreach ($file in @('AvaloniaAssistant.exe', 'libSkiaSharp.dll', 'libHarfBuzzSharp.dll', 'Assets/export-html/template.html')) {
+          foreach ($file in @('AvaloniaAssistant.exe', 'Assets/export-html/template.html')) {
             if (!(Test-Path -LiteralPath (Join-Path $root $file) -PathType Leaf)) { throw "Missing $file" }
           }
           tar.exe -a -cf dist/AvaloniaAssistant-aot-win-x64.zip -C $root .
@@ -100,9 +107,7 @@ jobs:
           executable="$root/AvaloniaAssistant"
           test -x "$executable"
           test "$(lipo -archs "$executable")" = arm64
-          for file in libAvaloniaNative.dylib libSkiaSharp.dylib libHarfBuzzSharp.dylib Assets/export-html/template.html; do
-            test -f "$root/$file"
-          done
+          test -f "$root/Assets/export-html/template.html"
           # Archive the directory to keep the executable bit and adjacent libraries intact.
           tar -czf dist/AvaloniaAssistant-aot-osx-arm64.tar.gz --exclude=./AvaloniaAssistant.dSYM -C "$root" .
       - name: Upload Native AOT archive

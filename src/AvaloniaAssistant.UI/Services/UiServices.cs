@@ -1,10 +1,9 @@
-using Avalonia;
-using Avalonia.Controls;
-using Avalonia.Controls.ApplicationLifetimes;
-using Avalonia.Input.Platform;
-using Avalonia.Platform.Storage;
-using Avalonia.Threading;
+using AwAUI;
+using AwAUI.Platform;
+using AwAUI.Threading;
+using AwAUI.UI;
 using AvaloniaAssistant.Storage.Documents;
+using AvaloniaAssistant.UI.AwaViews;
 
 namespace AvaloniaAssistant.UI.Services;
 
@@ -24,92 +23,114 @@ public interface IFilePicker
 
 public sealed class StorageFilePicker : IFilePicker
 {
-    public async Task<string?> PickFolderAsync(string title)
-    {
-        var topLevel = GetTopLevel();
-        if (topLevel is null)
-        {
-            return null;
-        }
+    public async Task<string?> PickFolderAsync(string title) => Ui.OwnerWindow?.Platform.Files is { } provider
+        ? (await provider.OpenFolderAsync(Options(title)))?.Path : null;
 
-        var folders = await topLevel.StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
-        {
-            Title = title,
-            AllowMultiple = false,
-        });
-
-        return folders.FirstOrDefault()?.TryGetLocalPath();
-    }
-
-    public async Task<string?> PickFileAsync(string title, string? pattern = null)
-    {
-        var topLevel = GetTopLevel();
-        if (topLevel is null)
-        {
-            return null;
-        }
-
-        var files = await topLevel.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
-        {
-            Title = title,
-            AllowMultiple = false,
-            FileTypeFilter = string.IsNullOrWhiteSpace(pattern)
-                ? null
-                : [new FilePickerFileType("匹配的文件") { Patterns = [pattern] }],
-        });
-
-        return files.FirstOrDefault()?.TryGetLocalPath();
-    }
+    public async Task<string?> PickFileAsync(string title, string? pattern = null) => Ui.OwnerWindow?.Platform.Files is { } provider
+        ? (await provider.OpenFileAsync(Options(title, pattern)))?.Path : null;
 
     public async Task<IReadOnlyList<string>> PickFilesAsync(string title, string? pattern = null)
     {
-        var topLevel = GetTopLevel();
-        if (topLevel is null)
+        if (Ui.OwnerWindow?.Platform.Files is not { } provider)
         {
             return [];
         }
 
-        var files = await topLevel.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
-        {
-            Title = title,
-            AllowMultiple = true,
-            FileTypeFilter = string.IsNullOrWhiteSpace(pattern)
-                ? null
-                : [new FilePickerFileType("匹配的文件") { Patterns = [pattern] }],
-        });
-
-        return files
-            .Select(file => file.TryGetLocalPath())
-            .Where(path => !string.IsNullOrWhiteSpace(path))
-            .Select(path => path!)
-            .ToList();
+        var options = Options(title, pattern);
+        options.AllowMultiple = true;
+        return (await provider.OpenFilesAsync(options)).Select(file => file.Path)
+            .OfType<string>().Where(path => !string.IsNullOrWhiteSpace(path)).ToArray();
     }
 
     public async Task<string?> PickSaveFileAsync(string title, string suggestedName, string extension)
     {
-        var topLevel = GetTopLevel();
-        if (topLevel is null)
+        if (Ui.OwnerWindow?.Platform.Files is not { } provider)
         {
             return null;
         }
 
-        var file = await topLevel.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
-        {
-            Title = title,
-            SuggestedFileName = suggestedName,
-            DefaultExtension = extension.TrimStart('.'),
-            FileTypeChoices = [new FilePickerFileType("Markdown") { Patterns = ["*.md"] }],
-        });
-
-        return file?.TryGetLocalPath();
+        var suffix = extension.TrimStart('.');
+        var options = Options(title, "*." + suffix);
+        options.DefaultExtension = suffix;
+        options.SuggestedFileName = suggestedName;
+        return (await provider.SaveFileAsync(options))?.Path;
     }
 
-    private static TopLevel? GetTopLevel()
-        => (Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.MainWindow;
+    private static FilePickerOptions Options(string title, string? pattern = null)
+    {
+        var options = new FilePickerOptions { Title = title };
+        if (!string.IsNullOrWhiteSpace(pattern))
+        {
+            var type = new FilePickerFileType("匹配的文件");
+            type.Patterns.Add(pattern);
+            options.FileTypes.Add(type);
+        }
+        return options;
+    }
 }
 
 public static class Ui
 {
+    private static DesktopApplicationLifetime? Desktop => Application.Current?.Lifetime as DesktopApplicationLifetime;
+    public static Window? MainWindow => Desktop?.MainWindow;
+    public static Window? OwnerWindow => Desktop?.ActiveWindow ?? MainWindow;
+
+    private static IDispatcher? _dispatcher;
+    public static void UseDispatcher(IDispatcher dispatcher) => Volatile.Write(ref _dispatcher, dispatcher);
+
+    public static bool CheckAccess() => Volatile.Read(ref _dispatcher)?.CheckAccess() ?? true;
+
+    public static Task OnUiAsync(Action action)
+    {
+        var dispatcher = Volatile.Read(ref _dispatcher);
+        if (dispatcher is null || dispatcher.CheckAccess())
+        {
+            action();
+            return Task.CompletedTask;
+        }
+
+        var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        dispatcher.Post(() =>
+        {
+            try { action(); completion.SetResult(); }
+            catch (Exception ex) { completion.SetException(ex); }
+        });
+        return completion.Task;
+    }
+
+    public static void Post(Action action)
+    {
+        var dispatcher = Volatile.Read(ref _dispatcher);
+        if (dispatcher is not null && !dispatcher.CheckAccess())
+        {
+            dispatcher.Post(action);
+        }
+        else
+        {
+            action();
+        }
+    }
+
+    public static Task<bool> ConfirmAsync(string title, string message, string accept, bool dangerous = false)
+    {
+        if (OwnerWindow is not { } owner) return Task.FromResult(false);
+        var window = new Window(new WindowOptions
+        {
+            Title = title, Size = new Size(470, 210), MinWidth = 420, MinHeight = 180,
+            Resizable = false, ShowInTaskbar = false, StartupLocation = WindowStartupLocation.CenterOwner,
+        });
+        window.Content = new AwaConfirmPage(window, title, message, accept, dangerous);
+        return window.ShowDialogAsync<bool>(owner);
+    }
+
+    public static async Task CopyTextAsync(string text)
+    {
+        if (OwnerWindow?.Platform.Clipboard is { } clipboard)
+        {
+            await clipboard.SetTextAsync(text);
+        }
+    }
+
     /// <summary>把用户目录缩成 ~，避免路径把界面撑长。</summary>
     public static string ShortenPath(string? path)
     {
@@ -124,37 +145,6 @@ public static class Ui
             : path;
     }
 
-    public static async Task OnUiAsync(Action action)
-    {
-        if (Dispatcher.UIThread.CheckAccess())
-        {
-            action();
-            return;
-        }
-
-        await Dispatcher.UIThread.InvokeAsync(action);
-    }
-
-    public static void Post(Action action)
-    {
-        if (Dispatcher.UIThread.CheckAccess())
-        {
-            action();
-            return;
-        }
-
-        Dispatcher.UIThread.Post(action);
-    }
-
-    public static async Task CopyTextAsync(string text)
-    {
-        var window = (Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.MainWindow;
-        if (window?.Clipboard is not null)
-        {
-            await window.Clipboard.SetTextAsync(text);
-        }
-    }
-
     /// <summary>能在应用内预览的扩展名。不在这里的一律走系统程序。</summary>
     private static readonly HashSet<string> PreviewableExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -164,7 +154,7 @@ public static class Ui
     };
 
     /// <summary>预览最多读多少字符。再长界面也读不完，让人打开原文件更实际。</summary>
-    private const int PreviewMaxChars = 60_000;
+    public const int PreviewMaxChars = 60_000;
 
     public static bool CanPreview(string? path)
         => !string.IsNullOrWhiteSpace(path) && PreviewableExtensions.Contains(Path.GetExtension(path));
@@ -193,19 +183,26 @@ public static class Ui
             return OpenExternal(path);
         }
 
-        var owner = (Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.MainWindow;
-        var preview = new Views.DocumentPreviewWindow(path, content, content.Length >= PreviewMaxChars);
-
-        if (owner is not null)
+        if (MainWindow is not { } owner)
         {
-            await preview.ShowDialog(owner);
-        }
-        else
-        {
-            preview.Show();
+            return OpenExternal(path);
         }
 
+        var preview = CreateDocumentWindow(path, content);
+        await preview.ShowDialogAsync(owner);
         return true;
+    }
+
+    public static Window CreateDocumentWindow(string path, string content)
+    {
+        var window = new Window(new WindowOptions
+        {
+            Title = $"预览 · {Path.GetFileName(path)}",
+            Size = new Size(940, 760), MinWidth = 560, MinHeight = 420,
+            StartupLocation = WindowStartupLocation.CenterOwner,
+        });
+        window.Content = new AwaDocumentPage(path, content, window);
+        return window;
     }
 
     /// <summary>

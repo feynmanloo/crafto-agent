@@ -2,8 +2,6 @@
 using System.Collections.Specialized;
 using System.Text;
 using System.Text.Json;
-using Avalonia.Media;
-using Avalonia.Threading;
 using AvaloniaAssistant.Abstractions;
 using AvaloniaAssistant.Storage;
 using AvaloniaAssistant.UI.Services;
@@ -797,9 +795,9 @@ public sealed partial class ChatViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(ContextMeterHint));
     }
 
-    public IBrush ContextMeterBrush => IsContextTight
-        ? new SolidColorBrush(Color.Parse("#B3261E"))
-        : new SolidColorBrush(Color.Parse("#8A8A82"));
+    public string ContextMeterBrush => IsContextTight
+        ? "#B3261E"
+        : "#8A8A82";
 
     [RelayCommand]
     private void JumpToApproval()
@@ -1114,7 +1112,7 @@ public sealed partial class ChatViewModel : ObservableObject, IDisposable
 
     public bool HasRunClock => !string.IsNullOrEmpty(RunClockText);
 
-    private DispatcherTimer? _runClockTimer;
+    private UiTimer? _runClockTimer;
     private DateTimeOffset _runStartedAt;
 
     private void StartRunClock()
@@ -1123,7 +1121,7 @@ public sealed partial class ChatViewModel : ObservableObject, IDisposable
         TickRunClock();
 
         _runClockTimer?.Stop();
-        _runClockTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        _runClockTimer = new UiTimer { Interval = TimeSpan.FromSeconds(1) };
         _runClockTimer.Tick += (_, _) => TickRunClock();
         _runClockTimer.Start();
     }
@@ -1218,7 +1216,7 @@ public sealed partial class ChatViewModel : ObservableObject, IDisposable
     /// <summary>回执上那个动作要打开的位置。</summary>
     private string? _toastTarget;
 
-    private DispatcherTimer? _toastTimer;
+    private UiTimer? _toastTimer;
 
     private void ShowToast(string text, string? target)
     {
@@ -1226,7 +1224,7 @@ public sealed partial class ChatViewModel : ObservableObject, IDisposable
         _toastTarget = target;
 
         _toastTimer?.Stop();
-        _toastTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(9) };
+        _toastTimer = new UiTimer { Interval = TimeSpan.FromSeconds(9) };
         _toastTimer.Tick += (_, _) => ClearToast();
         _toastTimer.Start();
     }

@@ -1,4 +1,8 @@
-using Avalonia;
+using AppLaunchOptions = AvaloniaAssistant.UI.Services.AppLaunchOptions;
+using AwA.Arc;
+using AwA.Arc.Fonts;
+using AwAUI.Desktop;
+using AwAUI.UI;
 using AvaloniaAssistant.Abstractions;
 using AvaloniaAssistant.Agent;
 using AvaloniaAssistant.Speech;
@@ -6,25 +10,20 @@ using AvaloniaAssistant.Storage;
 using AvaloniaAssistant.UI;
 using AvaloniaAssistant.UI.Services;
 using AvaloniaAssistant.UI.ViewModels;
-using AvaloniaAssistant.UI.Views;
 using Microsoft.Extensions.DependencyInjection;
-using TKCode.Arc;
-using TKCode.Arc.Fonts;
+using AppPaths = AvaloniaAssistant.Storage.AppPaths;
 
 namespace AvaloniaAssistant.Desktop;
 
 internal static class Program
 {
     [STAThread]
-    public static void Main(string[] args)
+    public static int Main(string[] args)
     {
-        // 第一件事：本机 / 内网地址直连，别被系统代理（Clash 之类）接管。
-        // 必须在任何 HttpClient 被创建之前。
+        // 先配置本机和内网直连，再允许 DI 建立任何 HttpClient。
         LocalNetworkProxy.Apply();
-
         ParseArguments(args);
         AppPaths.EnsureCreated();
-
 
         var services = new ServiceCollection();
         services.AddSingleton<ISettingsProvider>(_ => new JsonSettingsProvider());
@@ -39,48 +38,17 @@ internal static class Program
         services.AddSingleton<ISkillMarket, SkillMarketStore>();
         services.AddSingleton<IMcpMarket, McpMarketStore>();
         services.AddSingleton<MainWindowViewModel>();
-        services.AddSingleton<MainWindow>();
 
-        AssistantApp.Services = services.BuildServiceProvider();
-        BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
-    }
-
-    /// <summary>
-    /// 开发用：设置 AA_LOG_BINDINGS=1 后，把 Warning 以上的 Avalonia 日志（含绑定错误）打到控制台。
-    /// 绑定写错不会让编译失败，只能靠运行期发现。
-    /// </summary>
-    private sealed class ConsoleLogSink : Avalonia.Logging.ILogSink
-    {
-        public bool IsEnabled(Avalonia.Logging.LogEventLevel level, string area) => level >= Avalonia.Logging.LogEventLevel.Warning;
-
-        public void Log(Avalonia.Logging.LogEventLevel level, string area, object? source, string messageTemplate)
-            => Console.WriteLine($"[{level}/{area}] {messageTemplate}");
-
-        public void Log(
-            Avalonia.Logging.LogEventLevel level,
-            string area,
-            object? source,
-            string messageTemplate,
-            params object?[] propertyValues)
-            => Console.WriteLine($"[{level}/{area}] {messageTemplate} | {string.Join(", ", propertyValues)}");
-    }
-
-    public static AppBuilder BuildAvaloniaApp()
-    {
-        var builder = AppBuilder.Configure<AssistantApp>()
-                  .UsePlatformDetect()
-                  .WithInterFont()
-                  .WithArcFonts()
-                  .UseArc(arc => arc.UseArcControls().UseArcMarkdown().UseArcHighlighting())
-                  .LogToTrace();
-
-        // LogToTrace 会装自己的 sink，要在它之后再覆盖，否则看不到绑定告警。
-        if (Environment.GetEnvironmentVariable("AA_LOG_BINDINGS") is not null)
-        {
-            Avalonia.Logging.Logger.Sink = new ConsoleLogSink();
-        }
-
-        return builder;
+        using var provider = services.BuildServiceProvider();
+        using var builder = AwAppBuilder.Create()
+            .UseShutdownMode(ShutdownMode.OnMainWindowClose)
+            .UseArcTheme(theme => theme.Light().Accent("#1c1c1a").UseArcFonts())
+            .ConfigureHost((host, _) =>
+            {
+                if (host.Dispatcher is { } dispatcher) Ui.UseDispatcher(dispatcher);
+                host.Root.UseArcFonts();
+            });
+        return builder.RunApplication(new AssistantApp(provider), args);
     }
 
     private static void ParseArguments(string[] args)

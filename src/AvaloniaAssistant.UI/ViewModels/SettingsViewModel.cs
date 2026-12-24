@@ -1,12 +1,11 @@
+using AwA.Arc;
+using AwAUI.Svg;
 using System.Collections.ObjectModel;
 using System.Globalization;
-using Avalonia.Media;
-using Avalonia.Threading;
 using AvaloniaAssistant.Abstractions;
 using AvaloniaAssistant.UI.Services;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
-using TKCode.Arc;
 
 namespace AvaloniaAssistant.UI.ViewModels;
 
@@ -787,11 +786,11 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     [NotifyPropertyChangedFor(nameof(SaveToastIcon))]
     private bool isSaveError;
 
-    public IBrush SaveToastBrush => IsSaveError
-        ? new SolidColorBrush(Color.Parse("#B3261E"))
-        : new SolidColorBrush(Color.Parse("#2E7D32"));
+    public string SaveToastBrush => IsSaveError
+        ? "#B3261E"
+        : "#2E7D32";
 
-    public Geometry SaveToastIcon => IsSaveError ? ArcIcons.CircleAlert : ArcIcons.CircleCheck;
+    public SvgDocument SaveToastIcon => IsSaveError ? ArcIcons.CircleAlert : ArcIcons.CircleCheck;
 
     /// <summary>「测试连接」正在进行。</summary>
     [ObservableProperty]
@@ -816,11 +815,11 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
 
     public bool ShowTestResult => !string.IsNullOrWhiteSpace(TestResultText);
 
-    public IBrush TestBrush => IsTesting
-        ? new SolidColorBrush(Color.FromArgb(0x99, 0x6F, 0x6F, 0x69))
+    public string TestBrush => IsTesting
+        ? "rgba(111,111,105,.6)"
         : TestOk
-            ? new SolidColorBrush(Color.Parse("#2E7D32"))
-            : new SolidColorBrush(Color.Parse("#B3261E"));
+            ? "#2E7D32"
+            : "#B3261E";
 
     /// <summary>
     /// 用选中的那一套（还没保存的也可以）发一次最小请求。
@@ -859,7 +858,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         }
     }
 
-    private DispatcherTimer? _toastTimer;
+    private UiTimer? _toastTimer;
 
     [RelayCommand]
     private void SelectProvider(ProviderOptionViewModel option)
@@ -976,7 +975,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         SaveButtonText = error ? "重新保存" : "已保存";
 
         _toastTimer?.Stop();
-        _toastTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2.6) };
+        _toastTimer = new UiTimer { Interval = TimeSpan.FromSeconds(2.6) };
         _toastTimer.Tick += (_, _) =>
         {
             ShowSaveToast = false;

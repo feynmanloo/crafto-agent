@@ -3,13 +3,13 @@
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
   </PropertyGroup>
   <ItemGroup>
-    <PackageVersion Include="Avalonia" Version="$(AvaloniaVersion)" />
-    <PackageVersion Include="Avalonia.Desktop" Version="$(AvaloniaVersion)" />
-    <PackageVersion Include="Avalonia.Fonts.Inter" Version="$(AvaloniaVersion)" />
-    <PackageVersion Include="TKCode.Arc" Version="$(ArcVersion)" />
-    <PackageVersion Include="TKCode.Arc.Fonts" Version="$(ArcVersion)" />
-    <PackageVersion Include="TKCode.Arc.Markdown" Version="$(ArcVersion)" />
-    <PackageVersion Include="TKCode.Arc.Highlighting" Version="$(ArcVersion)" />
+    <!-- AwA.Arc v0.3.7 is published as AwAUI.Arc.* and built against AwAUI 0.3.16. -->
+    <PackageVersion Include="AwAUI.Render" Version="0.3.16" />
+    <PackageVersion Include="AwAUI.Desktop.App" Version="0.3.16" />
+    <PackageVersion Include="AwAUI.Arc.Primitives" Version="0.3.7" />
+    <PackageVersion Include="AwAUI.Arc.Fonts" Version="0.3.7" />
+    <PackageVersion Include="AwAUI.Arc.Markdown" Version="0.3.7" />
+    <PackageVersion Include="AwAUI.Arc.Highlighting" Version="0.3.7" />
     <PackageVersion Include="Pi.Agent" Version="$(PiVersion)" />
     <PackageVersion Include="Pi.CodingAgent" Version="$(PiVersion)" />
     <PackageVersion Include="NAudio" Version="2.2.1" />
