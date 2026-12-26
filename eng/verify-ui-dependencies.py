@@ -10,9 +10,7 @@ import sys
 import xml.etree.ElementTree as ET
 
 
-# Retain the existing internal assembly and product names for storage and upgrade compatibility.
-RETIRED_NAME = re.compile(r"^(?:lib)?avalonia(?:$|[. _-]|native)|^tkcode\.arc(?:$|[. _-])", re.I)
-MSBUILD_MARKER = re.compile(r"Avalonia\.[a-f\d]{8}\.Up2Date", re.I)
+RETIRED_NAME = re.compile(r"^(?:lib)?avalonia|^tkcode\.arc(?:$|[. _-])", re.I)
 
 
 def retired_identity(identity):
@@ -83,10 +81,7 @@ def main():
                 evidence["files"] += 1
                 relative = path.relative_to(root)
                 if retired_path(relative.as_posix()):
-                    # MSBuild derives an empty marker from our project name, not a NuGet asset.
-                    if not ((root.name == "obj" or "obj" in relative.parts[:-1])
-                            and MSBUILD_MARKER.fullmatch(path.name) and path.stat().st_size == 0):
-                        findings.add((path, "retired assembly or asset filename"))
+                    findings.add((path, "retired assembly or asset filename"))
                 if path.name == "project.assets.json" or path.name.endswith(".deps.json"):
                     collect_document(path, findings)
                     evidence["graphs"] += 1

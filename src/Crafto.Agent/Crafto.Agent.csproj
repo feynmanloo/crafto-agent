@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Crafto.Agent</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Pi.Agent" />
+    <PackageReference Include="DocumentFormat.OpenXml" />
+    <PackageReference Include="Pi.CodingAgent" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Crafto.Abstractions\Crafto.Abstractions.csproj" />
+    <ProjectReference Include="..\Crafto.Storage\Crafto.Storage.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Crafto.Agent.Tests" />
+  </ItemGroup>
+</Project>

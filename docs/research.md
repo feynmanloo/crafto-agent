@@ -1,5 +1,7 @@
 # 两个参考项目的调研结论
 
+> 历史记录：本文写于迁移到 AwAUI 之前，项目名称按现名 Crafto 标注。当前框架和构建方式见[桌面 UI 框架迁移](ui-framework-migration.md)。
+
 ## 0. 版本快照与当前状态（2026-12-13 补注）
 
 本文写于 2026-10 首次集成时。下面的版本号、装配代码和部分选型结论已经随上游演进变化，
@@ -243,8 +245,8 @@ Desktop ──► UI ───────┐
    └──► Speech ───────┘
 ```
 
-- `AvaloniaAssistant.UI` 只引用 `Abstractions`（外加 `Storage`），**不引用** `Pi.*`；
-- `AvaloniaAssistant.Agent` 只引用 `Abstractions` + `Pi.*`，**不引用** Avalonia；
-- `AvaloniaAssistant.Desktop` 是唯一同时认识两边的项目，负责组装。
+- `Crafto.UI` 只引用 `Abstractions`（外加 `Storage`），**不引用** `Pi.*`；
+- `Crafto.Agent` 只引用 `Abstractions` + `Pi.*`，**不引用** Avalonia；
+- `Crafto.Desktop` 是唯一同时认识两边的项目，负责组装。
 
 > 上图是当时的简化版；当前以 README「分层与解耦」为准（`Storage` / `Speech` 也挂在 `Abstractions` 之下）。

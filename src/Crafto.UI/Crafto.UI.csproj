@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Crafto.UI</RootNamespace>
+    <AwAUIUseMarkup>false</AwAUIUseMarkup>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="AwAUI.Render" />
+    <PackageReference Include="AwAUI.Arc.Primitives" />
+    <PackageReference Include="AwAUI.Arc.Markdown" />
+    <PackageReference Include="AwAUI.Arc.Highlighting" />
+    <PackageReference Include="CommunityToolkit.Mvvm" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Crafto.Abstractions\Crafto.Abstractions.csproj" />
+    <ProjectReference Include="..\Crafto.Storage\Crafto.Storage.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Assets\app.png" LogicalName="Crafto.AppIcon.png" />
+  </ItemGroup>
+</Project>
