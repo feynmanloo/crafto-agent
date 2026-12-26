@@ -5,7 +5,7 @@
 - `AssistantApp` 创建原生窗口并管理关闭、位置、缩放和截图。`AwaShell` 连接侧栏、页面和弹层，`AwaViews/` 内的强类型组件订阅现有 ViewModel，不重写 Agent、设置或会话存储。
 - 保留原侧栏、首页、会话和结果区、工作台、设置、工具、MCP 和插件分区。控件尺寸、留白、焦点和弹层细节使用 AwAUI / Arc 的实现，不要求像素一致。
 - 文件选择、剪贴板、拖放和文档预览通过当前原生窗口实现。聊天 Markdown 不自动拉取图片；明确点击时只允许打开 HTTP(S) 链接。
-- `AvaloniaAssistant` 的产品名、程序集名、可执行文件名与用户数据目录仍保留，它们不是 Avalonia 依赖。`docs/research.md` 和早期交互评审是历史记录。
+- 产品名、程序集名、可执行文件名和默认数据目录现已统一使用 `Crafto`。`docs/research.md` 和早期交互评审是历史记录。
 
 ## 验证依赖和发布
 
@@ -13,8 +13,8 @@
 
 ```bash
 check_dir=$(mktemp -d)
-dotnet build Avalonia.Assistant.slnx -c Release --artifacts-path "$check_dir/build"
-dotnet publish src/AvaloniaAssistant.Desktop -c Release -r osx-arm64 -p:PublishAot=true \
+dotnet build Crafto.slnx -c Release --artifacts-path "$check_dir/build"
+dotnet publish src/Crafto.Desktop -c Release -r osx-arm64 -p:PublishAot=true \
   --artifacts-path "$check_dir/aot" -o "$check_dir/publish"
 python3 eng/verify-ui-dependencies.py --artifacts "$check_dir/build" \
   --artifacts "$check_dir/aot/obj" --artifacts "$check_dir/publish"

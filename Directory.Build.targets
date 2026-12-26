@@ -14,13 +14,13 @@
     <TrimmerRootAssembly Include="Pi.Telemetry" />
     <TrimmerRootAssembly Include="Pi.Tui" />
 
-    <TrimmerRootAssembly Include="AvaloniaAssistant.Abstractions" />
-    <TrimmerRootAssembly Include="AvaloniaAssistant.Agent" />
-    <TrimmerRootAssembly Include="AvaloniaAssistant.Storage" />
-    <TrimmerRootAssembly Include="AvaloniaAssistant.Speech" />
-    <TrimmerRootAssembly Include="AvaloniaAssistant.UI" />
+    <TrimmerRootAssembly Include="Crafto.Abstractions" />
+    <TrimmerRootAssembly Include="Crafto.Agent" />
+    <TrimmerRootAssembly Include="Crafto.Storage" />
+    <TrimmerRootAssembly Include="Crafto.Speech" />
+    <TrimmerRootAssembly Include="Crafto.UI" />
     <!-- 入口项目单独指定了 AssemblyName，程序集名不是项目名；写错会让 ILC 直接报
          Failed to load assembly。入口本身已完整 root，这里按实际程序集名写。 -->
-    <TrimmerRootAssembly Include="AvaloniaAssistant" />
+    <TrimmerRootAssembly Include="Crafto" />
   </ItemGroup>
 </Project>

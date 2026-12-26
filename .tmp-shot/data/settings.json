@@ -7,12 +7,12 @@
   "MaxTokens": 4096,
   "SpeechModel": "whisper-1",
   "Permission": 1,
-  "WorkspacePath": "D:/AI/AntBlazor/Avalonia-Assistant/.tmp-shot/ws-alpha",
+  "WorkspacePath": "D:/AI/AntBlazor/Crafto/.tmp-shot/ws-alpha",
   "TrustWorkspace": true,
   "UserName": "28651",
   "RecentWorkspaces": [
-    "D:/AI/AntBlazor/Avalonia-Assistant/.tmp-shot/ws-alpha",
-    "D:/AI/AntBlazor/Avalonia-Assistant/.tmp-shot/ws-beta"
+    "D:/AI/AntBlazor/Crafto/.tmp-shot/ws-alpha",
+    "D:/AI/AntBlazor/Crafto/.tmp-shot/ws-beta"
   ],
   "CollapsedWorkspaces": [],
   "DisabledTools": [],

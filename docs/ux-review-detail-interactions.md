@@ -1,9 +1,11 @@
 # 交互细节优化清单（第二轮）
 
+> 历史记录：本文写于迁移到 AwAUI 之前，项目名称按现名 Crafto 标注。当前框架和构建方式见[桌面 UI 框架迁移](ui-framework-migration.md)。
+
 > **状态（2026-10-24 15:50）**：P0-1 ~ P0-3、P1-4 ~ P1-13 已落地，逐条记录见文末「本轮修复记录」。
 > 仍有两项没做，原因写在记录里：消息级「换个模型重跑」、选区引用。
 
-范围：`src/AvaloniaAssistant.UI` 全部页面 + 三条运行时路径（发送、重试、会话重建）。
+范围：`src/Crafto.UI` 全部页面 + 三条运行时路径（发送、重试、会话重建）。
 方法：逐文件读交互代码并核对行号，配合 `artifacts/` 里的真实截图（`final-chat.png`、`verify-approval-pending.png`、
 `verify-settings.png`、`verify-tools.png`、`home-fresh.png`）。
 与 [ux-review-interaction.md](ux-review-interaction.md) 的关系：**不重复**。上一轮 P0 四条已修，本清单只记新发现；
@@ -238,7 +240,7 @@ Esc 取消后原文一字不变。
 ## P1-8 关一个工具开关，顺手把上下文清了
 
 **现在**：会话是否复用由 `SessionHolder.Matches` 判定，它比较权限、模型、Key、BaseUrl、协议、
-`DisabledTools` 和完整历史（`AvaloniaAssistant.Agent/PiAgentRuntime.cs:495-505`）。
+`DisabledTools` 和完整历史（`Crafto.Agent/PiAgentRuntime.cs:495-505`）。
 任何一项变了就走重建：新建 CodingAgent 会话，再用 `SeedHistory` 把历史重放一遍（`:228-230`）。
 而技能页/工具页的开关只是写 settings（`ViewModels/ToolsViewModel.cs:266-276`），界面上一句说明都没有。
 

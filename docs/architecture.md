@@ -6,18 +6,18 @@
 
 ```
 ┌────────────────────────────────────────────────────────────────────┐
-│ AvaloniaAssistant.Desktop                                          │
-│ Program.cs：DI 组合根 + Arc/AtomUI 初始化                            │
+│ Crafto.Desktop                                                     │
+│ Program.cs：DI 组合根 + AwAUI / Arc 初始化                           │
 └───────────────┬───────────────────────────────┬────────────────────┘
                 │                               │
 ┌───────────────▼──────────────┐  ┌─────────────▼──────────────────┐
-│ AvaloniaAssistant.UI         │  │ AvaloniaAssistant.Agent        │
+│ Crafto.UI                    │  │ Crafto.Agent                   │
 │ MainWindow / Views / VMs     │  │ PiAgentRuntime / ToolRegistry  │
 │ 依赖：Abstractions + Arc     │  │ 依赖：Abstractions + Pi.Agent  │
 └───────────────┬──────────────┘  └─────────────┬──────────────────┘
                 │                               │
         ┌───────▼───────────────────────────────▼───────┐
-        │ AvaloniaAssistant.Abstractions                │
+        │ Crafto.Abstractions                           │
         │ IAssistantRuntime / 事件 / Session / Settings │
         │ 零第三方依赖                                   │
         └───────▲───────────────────────────────▲───────┘
@@ -35,13 +35,13 @@
 
 | 项目 | 职责 | 关键目录 |
 | --- | --- | --- |
-| `AvaloniaAssistant.Abstractions` | 契约与 DTO，零依赖 | `IAssistantRuntime.cs`、`AgentContracts.cs`、`ChatSession.cs`、`AssistantSettings.cs` |
-| `AvaloniaAssistant.Agent` | pi.net 适配、系统提示、工具注册与执行 | `PiAgentRuntime.cs`、`PiStreamFactory.cs`、`Tools/` |
-| `AvaloniaAssistant.Storage` | JSON 设置/会话读写，原子写入 | `JsonSettingsProvider.cs`、`JsonSessionStore.cs`、`AppPaths.cs` |
-| `AvaloniaAssistant.Speech` | NAudio 录音 + 语音转写 | `NAudioVoiceInput.cs` |
-| `AvaloniaAssistant.UI` | AwAUI 窗口、AwA.Arc 组件、ViewModel、截图 | `AssistantApp.cs`、`AwaViews/`、`ViewModels/` |
-| `AvaloniaAssistant.Desktop` | 入口、DI、Arc 初始化、参数解析 | `Program.cs` |
-| `AvaloniaAssistant.Agent.Tests` | 循环、工具、HTTP、持久化、技能导入测试 | 6 个测试文件，24 个用例 |
+| `Crafto.Abstractions` | 契约与 DTO，零依赖 | `IAssistantRuntime.cs`、`AgentContracts.cs`、`ChatSession.cs`、`AssistantSettings.cs` |
+| `Crafto.Agent` | pi.net 适配、系统提示、工具注册与执行 | `PiAgentRuntime.cs`、`PiStreamFactory.cs`、`Tools/` |
+| `Crafto.Storage` | JSON 设置/会话读写，原子写入 | `JsonSettingsProvider.cs`、`JsonSessionStore.cs`、`AppPaths.cs` |
+| `Crafto.Speech` | NAudio 录音 + 语音转写 | `NAudioVoiceInput.cs` |
+| `Crafto.UI` | AwAUI 窗口、AwA.Arc 组件、ViewModel、截图 | `AssistantApp.cs`、`AwaViews/`、`ViewModels/` |
+| `Crafto.Desktop` | 入口、DI、Arc 初始化、参数解析 | `Program.cs` |
+| `Crafto.Agent.Tests` | 循环、工具、HTTP、持久化、技能导入测试 | `tests/Crafto.Agent.Tests/` |
 
 ## 3. 一次对话的时序
 
@@ -151,12 +151,16 @@ CodingAgent 的内置工具（`read` / `grep` / `find` / `ls` / `edit` / `write`
 ## 6. 持久化
 
 ```
-%APPDATA%\AvaloniaAssistant\
+%APPDATA%\Crafto\
 ├── settings.json           # 模型、密钥、权限、工作区、工具开关
 ├── sessions\
 │   ├── 9f2c….json          # 一个会话一个文件
 │   └── …
-└── Workspace\              # 默认工作区
+├── images\                 # 粘贴的图片
+└── workbench.json          # 项目、定时任务、资料库和专家
+
+~/Crafto/Workspace/        # 默认工作区目录
+~/.crafto/                 # 未选工作区时的普通任务文件
 ```
 
 - 写入走 `*.tmp` + `File.Move(overwrite)`，避免半截 JSON。
@@ -242,11 +246,11 @@ UI 的技能页与系统提示里的工具清单都会自动更新。
 运行：
 
 ```bash
-dotnet test tests/AvaloniaAssistant.Agent.Tests
+dotnet test tests/Crafto.Agent.Tests
 ```
 
 UI 没有做自动化测试，但提供 `--screenshot` 离线渲染：
 
 ```bash
-dotnet run --project src/AvaloniaAssistant.Desktop -- --screenshot docs/images/home.png --page home
+dotnet run --project src/Crafto.Desktop -- --screenshot docs/images/home.png --page home
 ```

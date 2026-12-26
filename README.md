@@ -1,4 +1,4 @@
-# Avalonia Assistant
+# Crafto
 
 Windows x64 / macOS arm64 桌面 AI 助理。Agent 循环用 [pi.net](https://github.com/AIDotNet/pi.net) 的 **Pi.CodingAgent**，
 界面用 [AwAUI](https://awaui.com/) 和 AwA.Arc，交互参考 WorkBuddy：左侧任务与空间，
@@ -70,7 +70,7 @@ Windows x64 / macOS arm64 桌面 AI 助理。Agent 循环用 [pi.net](https://gi
   新建工作空间、打开本地文件夹、不使用工作空间都在这一个浮层里，首页右上角是同一个。
   **新建任务默认是普通任务**，上一次选的空间不跟过来；还没发第一条时挑的空间当场生效，
   发过话就钉在那条任务上——中途换目录，前面引用过的文件就对不上了。
-  普通任务的文件落在 `~/.avaloniaassistant`（像 `.claude` / `.codex` 那样藏在用户目录里，
+  普通任务的文件落在 `~/.crafto`（像 `.claude` / `.codex` 那样藏在用户目录里，
   第一次用到时才建），不再把整个用户目录当工作区。
 - **窗口记着上次的样子**：位置、尺寸、侧栏宽度（可拖动分隔条）、界面缩放（90%–125%，Ctrl+滚轮 / Ctrl+0）
   和最后看的那条任务，关掉再开直接接上；设置里可选「启动时：首页 / 上次会话」。
@@ -92,7 +92,7 @@ Windows x64 / macOS arm64 桌面 AI 助理。Agent 循环用 [pi.net](https://gi
   `pi-package`（和 pi 官方 gallery 同一份来源，分页加载），也可以手动填包名 / `npm:` 版本 / `git:` 地址 /
   本地目录；装用户级还是当前工作区（项目级）由页面上的开关决定。已装的能**停用**（包留在 `settings.json`，
   pi 不再加载它的资源）、能**检查更新并升级**、能一键卸载；扩展目录里手工放的 `.ts` / `.js` / `.dll`
-  也一并列出。pi.net 的进程内 JS 宿主（1.4.5 引入，当前依赖 1.9.0）直接加载 TypeScript 扩展，
+  也一并列出。pi.net 的进程内 JS 宿主（1.4.5 引入，当前依赖 1.11.0）直接加载 TypeScript 扩展，
   不用先编译成程序集。
   插件注册的工具会进会话，并在「技能」页单独列出来、可以逐个关掉；它们没有本地元数据，按「会改本机」对待——
   只读模式不执行，其它模式逐次确认（和 MCP 工具同一套策略）。
@@ -108,7 +108,7 @@ Windows x64 / macOS arm64 桌面 AI 助理。Agent 循环用 [pi.net](https://gi
 
 ![插件](docs/images/plugins.png)
 
-![插件工具](docs/images/plugin-tools.png)
+![插件手动安装](docs/images/plugin-manual.png)
 
 ## 两个核心框架
 
@@ -117,21 +117,20 @@ Windows x64 / macOS arm64 桌面 AI 助理。Agent 循环用 [pi.net](https://gi
 | 层 | 框架 | 引用包 | 版本 |
 | --- | --- | --- | --- |
 | UI 框架 | [AwAUI](https://awaui.com/llms.txt) + [AwA.Arc](https://www.nuget.org/packages/AwAUI.Arc.Primitives) | `AwAUI.Desktop.App`、`AwAUI.Arc.Primitives`、`AwAUI.Arc.Fonts`、`AwAUI.Arc.Markdown`、`AwAUI.Arc.Highlighting` | 0.3.16 / 0.3.7 |
-| Agent 框架 | [pi.net](https://github.com/AIDotNet/pi.net)（Pi 的 .NET 移植） | `Pi.CodingAgent`（传递引入 `Pi.Agent` / `Pi.Ai` / `Pi.Mcp` 等） | 1.9.0 |
+| Agent 框架 | [pi.net](https://github.com/AIDotNet/pi.net)（Pi 的 .NET 移植） | `Pi.CodingAgent` / `Pi.Agent`（传递引入 `Pi.Ai` / `Pi.Mcp` 等） | 1.11.0 |
 
 - **AwAUI 负责窗口和布局，AwA.Arc 提供控件、主题、图标、字体、Markdown 与代码高亮**。桌面入口在
-  `src/AvaloniaAssistant.Desktop/Program.cs`，组件在 `src/AvaloniaAssistant.UI/AwaViews/`，使用强类型 C# 而不是 XAML。
+  `src/Crafto.Desktop/Program.cs`，组件在 `src/Crafto.UI/AwaViews/`，使用强类型 C# 而不是 XAML。
 - **pi.net 负责 Agent**：`Sdk.CreateAgentSessionAsync` 装配出 `AgentSession`，技能、MCP、
   上下文压缩、自动重试都由它带着；模型出入仍由本项目自己的 provider 设置决定，
   通过 `ProviderConfigInput.StreamSimple` 直连 `Pi.Ai` 的流式实现，不读 `~/.pi/agent/auth.json`。
 - **权限没有让给框架**：CodingAgent 的 `BeforeToolCall` 只服务扩展的 `tool_call` 事件，
   本项目在它外面串了一层三档权限与授权卡片（`PiAgentRuntime.InstallPermissionHook`）。
   只读模式下连 `edit` 都不会出现在工具集里。
-- **两边只在一个地方碰面**：`AvaloniaAssistant.Desktop` 这个组合根。`UI` 不引用 `Pi.*`，
+- **两边只在一个地方碰面**：`Crafto.Desktop` 这个组合根。`UI` 不引用 `Pi.*`，
   `Agent` 不引用桌面 UI 框架。
 
-包来自 NuGet，不依赖本地参考仓库。旧 Avalonia / TKCode.Arc 已从项目和运行时依赖中移除；
-`AvaloniaAssistant` 仍用于产品和程序集名称、可执行文件名及数据目录，以兼容已有数据和调用方式。
+包来自 NuGet，不依赖本地参考仓库。旧 Avalonia / TKCode.Arc 已从项目和运行时依赖中移除。
 参阅[桌面 UI 迁移与依赖验收](docs/ui-framework-migration.md)。
 
 ## 其余技术栈
@@ -155,14 +154,14 @@ Windows x64 / macOS arm64 桌面 AI 助理。Agent 循环用 [pi.net](https://gi
 
 ```bash
 dotnet restore
-dotnet build Avalonia.Assistant.slnx -c Release
-dotnet test Avalonia.Assistant.slnx -c Release
+dotnet build Crafto.slnx -c Release
+dotnet test Crafto.slnx -c Release
 ```
 
 从源码启动桌面应用：
 
 ```bash
-dotnet run --project src/AvaloniaAssistant.Desktop
+dotnet run --project src/Crafto.Desktop
 ```
 
 首次启动进入首页，点右上角「设置」或提示条里的「去设置」：
@@ -200,33 +199,33 @@ dotnet run --project src/AvaloniaAssistant.Desktop
 ### 发布
 
 下面是 Windows x64 的常规发布命令；macOS arm64 请看后面的 Native AOT。Windows 发布后运行产物目录中的
-`AvaloniaAssistant.exe`，确认应用能打开首页；自包含版请另在未安装 .NET 的环境中确认启动。
+`Crafto.exe`，确认应用能打开首页；自包含版请另在未安装 .NET 的环境中确认启动。
 
 框架依赖（体积小，要求目标机器装了 x64 .NET 11 Runtime 和 ASP.NET Core Runtime）：
 
 ```bash
-dotnet publish src/AvaloniaAssistant.Desktop -c Release -r win-x64 --self-contained false -o dist/win-x64-framework
+dotnet publish src/Crafto.Desktop -c Release -r win-x64 --self-contained false -o dist/win-x64-framework
 ```
 
 精简自包含 JIT（可选，完整分发输出目录，不需要另装 .NET）：
 
 ```bash
-dotnet publish src/AvaloniaAssistant.Desktop -c Release -r win-x64 -p:CompactJit=true -o dist/win-x64-compact
-python -I eng/verify-ui-dependencies.py --artifacts src/AvaloniaAssistant.Desktop/obj --artifacts dist/win-x64-compact
+dotnet publish src/Crafto.Desktop -c Release -r win-x64 -p:CompactJit=true -o dist/win-x64-compact
+python -I eng/verify-ui-dependencies.py --artifacts src/Crafto.Desktop/obj --artifacts dist/win-x64-compact
 # 在 Windows 图形桌面上运行，需安装 Python 3 和 Node.js
-python -I eng/smoke-aot.py dist/win-x64-compact/AvaloniaAssistant.exe
+python -I eng/smoke-aot.py dist/win-x64-compact/Crafto.exe
 ```
 
 `CompactJit` 使用 SDK 的 ILLink 全量裁剪，但保留 `Pi.CodingAgent` 的动态插件注册入口和 JSON 反射支持。
 `Pi.Mcp` 声明的 ASP.NET Core 框架引用不变，实际发布文件由链接器按可达性选择，不手工删除 DLL。
 如果需要动态加载外部 .NET 插件或遇到反射兼容问题，请用普通自包含版：
-`dotnet publish src/AvaloniaAssistant.Desktop -c Release -r win-x64 --self-contained true -o dist/win-x64-standard`。
+`dotnet publish src/Crafto.Desktop -c Release -r win-x64 --self-contained true -o dist/win-x64-standard`。
 每种模式请使用独立的干净输出目录。`CompactJit` 不影响 Native AOT。
 
 自包含单文件（一个 exe，双击就跑，80 MB 量级，具体随依赖版本浮动）：
 
 ```bash
-dotnet publish src/AvaloniaAssistant.Desktop -c Release -r win-x64 --self-contained true \
+dotnet publish src/Crafto.Desktop -c Release -r win-x64 --self-contained true \
   -p:PublishSingleFile=true \
   -p:IncludeNativeLibrariesForSelfExtract=true \
   -p:IncludeAllContentForSelfExtract=true \
@@ -242,7 +241,7 @@ dotnet publish src/AvaloniaAssistant.Desktop -c Release -r win-x64 --self-contai
   因为这个兼容模式也会把托管程序集解包到磁盘；为保留单文件交付，这里继续使用。
 - `EnableCompressionInSingleFile` —— 压到 80 MB 量级，不压约 150 MB
 
-单文件发布的可执行文件为 `AvaloniaAssistant.exe`。`Desktop.csproj` 的 `DropPdbsFromPublish`
+单文件发布的可执行文件为 `Crafto.exe`。`Desktop.csproj` 的 `DropPdbsFromPublish`
 会排除发布目录中的 PDB 文件。
 
 首次运行时内容文件会解到 `%TEMP%\.net\` 下，之后启动直接复用。
@@ -255,16 +254,16 @@ Mach-O 映像，不需要目标机安装 .NET 运行时。默认 Debug / Release
 
 ```bash
 # Windows x64：安装 VS / Build Tools 的「使用 C++ 的桌面开发」（MSVC x64 + Windows SDK）
-dotnet publish src/AvaloniaAssistant.Desktop/AvaloniaAssistant.Desktop.csproj -c Release -r win-x64 -p:PublishAot=true -o dist/aot-win-x64
+dotnet publish src/Crafto.Desktop/Crafto.Desktop.csproj -c Release -r win-x64 -p:PublishAot=true -o dist/aot-win-x64
 
 # Apple Silicon Mac：安装 Xcode Command Line Tools（xcode-select --install）或完整 Xcode
-dotnet publish src/AvaloniaAssistant.Desktop/AvaloniaAssistant.Desktop.csproj -c Release -r osx-arm64 -p:PublishAot=true -o dist/aot-osx-arm64
+dotnet publish src/Crafto.Desktop/Crafto.Desktop.csproj -c Release -r osx-arm64 -p:PublishAot=true -o dist/aot-osx-arm64
 # 从干净的发布目录打包；需安装 xz（brew install xz）
 bash eng/package-osx-arm64.sh
 ```
 
 [打包脚本](eng/package-osx-arm64.sh) 在临时副本中只保留 SkiaSharp 的 ARM64 切片，排除 `.dSYM` 和 `.pdb`，
-再用 `xz -6` 生成 `dist/AvaloniaAssistant-aot-osx-arm64.tar.xz`。原始 `dotnet publish` 目录不变。
+再用 `xz -6` 生成 `dist/Crafto-aot-osx-arm64.tar.xz`。原始 `dotnet publish` 目录不变。
 也可传入两个参数：发布目录和位于其外的目标归档路径。解压使用 `tar -xJf <归档路径> -C <空目录>`。
 
 两种发布都需要 .NET 11 SDK，ILCompiler 由 NuGet 自动还原。Native AOT 不支持这两个系统之间交叉发布。
@@ -285,27 +284,26 @@ bash eng/package-osx-arm64.sh
 直接拼（`ConnectionProbe` / `McpProber`），工具参数的动态序列化走 `AgentJson` 的 source-gen
 options。Pi 内部的反射式 JSON 由 1.5.2.1 自带的 `Aot/AotJson.cs` 覆盖，消费方无需改代码。
 
-产物是 `AvaloniaAssistant.exe`（Windows）或 `AvaloniaAssistant`（macOS），以及旁边的原生运行库和
+产物是 `Crafto.exe`（Windows）或 `Crafto`（macOS），以及旁边的原生运行库和
 `Assets/`；**不是单文件**。请完整解压，不要只移动可执行文件。macOS 产物以命令行启动，未打包成
 `.app`，也未做 Developer ID 签名或公证。本机验收可用：
 
 ```bash
 # Windows：从仓库根目录的 PowerShell 启动
-./dist/aot-win-x64/AvaloniaAssistant.exe
+./dist/aot-win-x64/Crafto.exe
 
 # macOS：用临时目录隔离数据和工作区；导航到设置页、验证无效输入，保存截图后退出
 smoke_dir=$(mktemp -d)
 mkdir -p "$smoke_dir/home" "$smoke_dir/pi"
 HOME="$smoke_dir/home" PI_CODING_AGENT_DIR="$smoke_dir/pi" \
-  ./dist/aot-osx-arm64/AvaloniaAssistant --data-dir "$smoke_dir/data" \
+  ./dist/aot-osx-arm64/Crafto --data-dir "$smoke_dir/data" \
   --page settings --settings-invalid --screenshot "$smoke_dir/settings.png"
 ```
 
 .NET 11 升级已在 macOS arm64 上验证还原、Release 构建、测试，以及普通版与 Native AOT 的真实桌面启动。
 原生版通过首页、设置、对话和技能页截图检查；设置的无效值会禁用保存，从对话进入设置再返回会回到原任务。
 Windows x64 框架依赖版及自包含单文件版已成功交叉发布；Windows 桌面启动仍需在 Windows 上验证。
-`Pi.CodingAgent` 1.9.0 的间接依赖 `YamlDotNet` 已通过 Agent 项目的直接引用提升到 18.1.2，
-修复 [GHSA-r5w3-c3gf-w53h](https://github.com/advisories/GHSA-r5w3-c3gf-w53h)。
+`Pi.CodingAgent` 1.11.0 已要求 `YamlDotNet` 18.1.2 或更高版本，无需再单独引用来修复 [GHSA-r5w3-c3gf-w53h](https://github.com/advisories/GHSA-r5w3-c3gf-w53h)。
 
 ### 原生包回归
 
@@ -313,8 +311,8 @@ Windows x64 框架依赖版及自包含单文件版已成功交叉发布；Windo
 
 ```bash
 check_dir=$(mktemp -d)
-tar -xJf dist/AvaloniaAssistant-aot-osx-arm64.tar.xz -C "$check_dir"
-python3 -I eng/smoke-aot.py "$check_dir/AvaloniaAssistant"
+tar -xJf dist/Crafto-aot-osx-arm64.tar.xz -C "$check_dir"
+python3 -I eng/smoke-aot.py "$check_dir/Crafto"
 ```
 
 脚本在临时目录创建独立设置、工作区、测试用 TypeScript 插件和 stdio MCP 服务。
@@ -328,8 +326,8 @@ python3 -I eng/smoke-aot.py "$check_dir/AvaloniaAssistant"
 [Desktop build and publish](.github/workflows/desktop.yml) 在分支推送、Pull Request 和手动运行时，
 用 `global.json` 指定的 SDK 在 Windows x64 和 macOS arm64 分别还原、构建、测试并执行 Native AOT 发布。
 工作流还会用 `eng/verify-ui-dependencies.py` 扫描依赖图与发布目录，拒绝旧 Avalonia / TKCode.Arc 包和文件。
-在 Actions 的运行详情页可下载两个 artifact，内含 `AvaloniaAssistant-aot-win-x64.zip` 和
-`AvaloniaAssistant-aot-osx-arm64.tar.xz`；macOS 请解开内层 `.tar.xz` 以保留执行权限。
+在 Actions 的运行详情页可下载两个 artifact，内含 `Crafto-aot-win-x64.zip` 和
+`Crafto-aot-osx-arm64.tar.xz`；macOS 请解开内层 `.tar.xz` 以保留执行权限。
 
 正式发版需推送与 `Directory.Build.props` 中应用版本相同的 `v主版本.次版本.修订号` 标签。
 只有两个平台的构建、测试和归档上传均成功，才会为该标签发布 GitHub Release；分支推送、PR 和手动运行都不会发布 Release。
@@ -337,13 +335,13 @@ python3 -I eng/smoke-aot.py "$check_dir/AvaloniaAssistant"
 ## 项目结构
 
 ```
-Avalonia-Assistant/
-├── Avalonia.Assistant.slnx
+Crafto/
+├── Crafto.slnx
 ├── Directory.Build.props          # net11.0 / 语言版本 / 依赖版本变量 + AOT 条件组
 ├── Directory.Build.targets        # 按需恢复旧版 AOT 程序集保留范围
 ├── Directory.Packages.props       # 集中包版本
 ├── src/
-│   ├── AvaloniaAssistant.Abstractions/   # 契约与 DTO（零依赖）
+│   ├── Crafto.Abstractions/              # 契约与 DTO（零依赖）
 │   │   ├── IAssistantRuntime.cs          # 运行时、授权、会话、设置、语音接口
 │   │   ├── AgentContracts.cs             # 事件、模型、工具描述、运行请求
 │   │   ├── ChatSession.cs                # 会话 / 消息 / 工具调用 DTO
@@ -356,7 +354,7 @@ Avalonia-Assistant/
 │   │   ├── ExpertPack.cs                 # 专家包导入导出的数据结构
 │   │   ├── RunSettingsOverride.cs        # 专用模型 / 权限派生设置副本，纯函数
 │   │   └── AotJson.cs                    # Native AOT 的 source-gen JSON 上下文
-│   ├── AvaloniaAssistant.Agent/          # 唯一认识 pi.net 的项目
+│   ├── Crafto.Agent/                     # 唯一认识 pi.net 的项目
 │   │   ├── PiAgentRuntime.cs             # 会话缓存、事件映射、权限钩子、abort
 │   │   ├── CodingSessionFactory.cs       # ModelRuntime + Sdk 装配（技能 / MCP / 内置扩展）
 │   │   ├── CapabilityScanner.cs          # 扫 .pi/skills 与 mcp.json，供界面展示
@@ -369,23 +367,23 @@ Avalonia-Assistant/
 │   │   ├── PiStreamFactory.cs            # 测试可替换的 OpenAI / Anthropic 流式入口
 │   │   ├── AgentToolRegistry.cs          # 自建工具清单 → ToolDefinition
 │   │   └── Tools/                        # 8 个自建工具（读 / 列 / 搜走 CodingAgent 内置）
-│   ├── AvaloniaAssistant.Storage/        # settings.json / sessions/*.json / workbench.json / 技能导入
+│   ├── Crafto.Storage/                   # settings.json / sessions/*.json / workbench.json / 技能导入
 │   │   └── JsonWorkbenchStore.cs         # 定时任务 / 资料库 / 专家的存档
-│   ├── AvaloniaAssistant.Speech/         # NAudio 录音 + 转写
-│   ├── AvaloniaAssistant.UI/             # 窗口、页面、VM、样式
+│   ├── Crafto.Speech/                    # NAudio 录音 + 转写
+│   ├── Crafto.UI/                        # 窗口、页面、VM、样式
 │   │   ├── AwaViews/                     # Shell / Sidebar / Home / Chat / Workbench / Tools / Mcp / Plugins / Settings
 │   │   ├── ViewModels/                   # 命令、会话状态、消息 VM、市场 VM、WorkbenchViewModel
 │   │   ├── Services/ScheduledTaskRunner.cs # 本地定时任务调度器（30 秒轮询）
 │   │   ├── Services/AutoStartService.cs   # 开机自启（用户启动文件夹，可测试目录）
 │   │   └── AssistantApp.cs               # AwAUI 原生应用和主窗口生命周期
-│   └── AvaloniaAssistant.Desktop/        # 入口、DI、Arc 初始化
-├── tests/AvaloniaAssistant.Agent.Tests/  # 254 个测试
+│   └── Crafto.Desktop/                   # 入口、DI、Arc 初始化
+├── tests/Crafto.Agent.Tests/             # 256 个测试
 └── docs/
     ├── research.md               # 两个参考项目的结构与集成方式
     ├── migration.md              # 旧功能逐项盘点与取舍
     ├── architecture.md           # 分层、时序、权限、扩展点
     ├── ux-review-*.md            # 三轮交互评审记录
-    └── images/                   # README 截图（含 plugins.png / plugin-tools.png）
+    └── images/                   # README 截图（含 plugins.png / plugin-manual.png）
 ```
 
 ## 分层与解耦
@@ -459,7 +457,7 @@ MCP 市场把服务端配置写进 `mcp.json`。手工放进 `extensions/` 的 `
 ## 内置工具
 
 工具分两拨，但同一件事只留一个实现：读文件、列目录、搜内容交给 CodingAgent 的内置工具，
-自建工具（`AvaloniaAssistant.Agent/Tools`）只补它没有的能力，一共 8 个。
+自建工具（`Crafto.Agent/Tools`）只补它没有的能力，一共 8 个。
 系统信息、进程管理、在浏览器打开这类低频动作用 `run_command` 或系统自带工具做，
 少一个工具就少一次选错。
 
@@ -495,10 +493,10 @@ CodingAgent 提供的内置工具（`tools` allowlist 里固定启用）：
 ## 测试
 
 ```bash
-dotnet test Avalonia.Assistant.slnx
+dotnet test Crafto.slnx
 ```
 
-254 个测试，覆盖：
+256 个测试，覆盖：
 
 - Faux 模型驱动的完整 agent 循环与工具调用；
 - 只读模式拦截、授权拒绝、缺 API Key；
@@ -524,12 +522,12 @@ dotnet test Avalonia.Assistant.slnx
 用于 UI 回归和文档配图，不需要 API Key：
 
 ```bash
-dotnet run --project src/AvaloniaAssistant.Desktop -- --screenshot out.png --page home
-dotnet run --project src/AvaloniaAssistant.Desktop -- --screenshot out.png --page chat
-dotnet run --project src/AvaloniaAssistant.Desktop -- --screenshot out.png --page settings
-dotnet run --project src/AvaloniaAssistant.Desktop -- --screenshot out.png --page tools
-dotnet run --project src/AvaloniaAssistant.Desktop -- --screenshot out.png --page mcp
-dotnet run --project src/AvaloniaAssistant.Desktop -- --screenshot out.png --page plugins
+dotnet run --project src/Crafto.Desktop -- --screenshot out.png --page home
+dotnet run --project src/Crafto.Desktop -- --screenshot out.png --page chat
+dotnet run --project src/Crafto.Desktop -- --screenshot out.png --page settings
+dotnet run --project src/Crafto.Desktop -- --screenshot out.png --page tools
+dotnet run --project src/Crafto.Desktop -- --screenshot out.png --page mcp
+dotnet run --project src/Crafto.Desktop -- --screenshot out.png --page plugins
 ```
 
 `--page chat` 会加载一份内存里的示例会话（不写入 `sessions/`），用来检查消息、工具卡、表格渲染。
@@ -540,90 +538,90 @@ dotnet run --project src/AvaloniaAssistant.Desktop -- --screenshot out.png --pag
 
 ```bash
 # 把工作区浮层摆进一个无边框窗口再截，检查列表 / 新建 / 搜索三种版式
-dotnet run --project src/AvaloniaAssistant.Desktop -- --screenshot out.png --workspace-picker
-dotnet run --project src/AvaloniaAssistant.Desktop -- --screenshot out.png --workspace-picker --workspace-picker-create
-dotnet run --project src/AvaloniaAssistant.Desktop -- --screenshot out.png --workspace-picker --workspace-picker-query banana
+dotnet run --project src/Crafto.Desktop -- --screenshot out.png --workspace-picker
+dotnet run --project src/Crafto.Desktop -- --screenshot out.png --workspace-picker --workspace-picker-create
+dotnet run --project src/Crafto.Desktop -- --screenshot out.png --workspace-picker --workspace-picker-query banana
 
 # 在主窗口里真的打开浮层，让弹层自己出图（含 Flyout 外壳和真实定位）
-dotnet run --project src/AvaloniaAssistant.Desktop -- --screenshot out.png --workspace-flyout
+dotnet run --project src/Crafto.Desktop -- --screenshot out.png --workspace-flyout
 ```
 
 新增的几处界面也走同一套验收参数：
 
 ```bash
 # 快捷键总览
-dotnet run --project src/AvaloniaAssistant.Desktop -- --screenshot out.png --shortcuts
+dotnet run --project src/Crafto.Desktop -- --screenshot out.png --shortcuts
 
 # 跨天消息：日期分隔与完整时间（--scroll-top 看最早一条）
-dotnet run --project src/AvaloniaAssistant.Desktop -- --screenshot out.png --page chat --chat-dates --scroll-top
+dotnet run --project src/Crafto.Desktop -- --screenshot out.png --page chat --chat-dates --scroll-top
 
 # 界面缩放 125%，设置页滚到底
-dotnet run --project src/AvaloniaAssistant.Desktop -- --screenshot out.png --page settings --scroll-bottom --scale 1.25
+dotnet run --project src/Crafto.Desktop -- --screenshot out.png --page settings --scroll-bottom --scale 1.25
 
 # 授权卡版式；--press-escape 会真的发一次 Esc，验证「Esc 拒绝」
-dotnet run --project src/AvaloniaAssistant.Desktop -- --screenshot out.png --page chat --approval-demo --press-escape --scroll-bottom
+dotnet run --project src/Crafto.Desktop -- --screenshot out.png --page chat --approval-demo --press-escape --scroll-bottom
 
 # 产物面板：文件卡 + 一段展开的逐行差异
-dotnet run --project src/AvaloniaAssistant.Desktop -- --screenshot out.png --page chat --artifacts
+dotnet run --project src/Crafto.Desktop -- --screenshot out.png --page chat --artifacts
 
 # 结果区「全部文件」页：工作区目录树（没产物时也能打开）
-dotnet run --project src/AvaloniaAssistant.Desktop -- --screenshot out.png --page chat --results-files
+dotnet run --project src/Crafto.Desktop -- --screenshot out.png --page chat --results-files
 
 # 首页类别模板切换 / 悬停灰字预览
-dotnet run --project src/AvaloniaAssistant.Desktop -- --screenshot out.png --page home --home-category documents
-dotnet run --project src/AvaloniaAssistant.Desktop -- --screenshot out.png --page home --home-preview --home-category slides
+dotnet run --project src/Crafto.Desktop -- --screenshot out.png --page home --home-category documents
+dotnet run --project src/Crafto.Desktop -- --screenshot out.png --page home --home-preview --home-category slides
 
 # 工作模式浮层（弹层是独立 TopLevel，单独出图）
-dotnet run --project src/AvaloniaAssistant.Desktop -- --screenshot out.png --page home --workstyle-flyout
+dotnet run --project src/Crafto.Desktop -- --screenshot out.png --page home --workstyle-flyout
 
 # 结果区四栏任意一页：overview / artifacts / files / changes
-dotnet run --project src/AvaloniaAssistant.Desktop -- --screenshot out.png --page chat --artifacts --results-tab overview
+dotnet run --project src/Crafto.Desktop -- --screenshot out.png --page chat --artifacts --results-tab overview
 
 # 工作台五个分区（项目 / 专家 / 定时任务 / 资料库 / 设置与关于）
-dotnet run --project src/AvaloniaAssistant.Desktop -- --screenshot out.png --page projects
-dotnet run --project src/AvaloniaAssistant.Desktop -- --screenshot out.png --page experts
-dotnet run --project src/AvaloniaAssistant.Desktop -- --screenshot out.png --page scheduled --workbench-demo
-dotnet run --project src/AvaloniaAssistant.Desktop -- --screenshot out.png --page library
-dotnet run --project src/AvaloniaAssistant.Desktop -- --screenshot out.png --page more
+dotnet run --project src/Crafto.Desktop -- --screenshot out.png --page projects
+dotnet run --project src/Crafto.Desktop -- --screenshot out.png --page experts
+dotnet run --project src/Crafto.Desktop -- --screenshot out.png --page scheduled --workbench-demo
+dotnet run --project src/Crafto.Desktop -- --screenshot out.png --page library
+dotnet run --project src/Crafto.Desktop -- --screenshot out.png --page more
 
 # 定时调度链路端到端验收（隔离存档 + 假回调，不需要 API Key）
-dotnet run --project src/AvaloniaAssistant.Desktop -- --verify-scheduler --data-dir .tmp/verify
+dotnet run --project src/Crafto.Desktop -- --verify-scheduler --data-dir .tmp/verify
 
 # 任务配置 / 模型权限覆盖 / 专家包 / 开机自启 / 结果文件 全链路验收
-dotnet run --project src/AvaloniaAssistant.Desktop -- --verify-workbench --data-dir .tmp/verify
+dotnet run --project src/Crafto.Desktop -- --verify-workbench --data-dir .tmp/verify
 
 # 消息编辑态：最后一条提问变成输入框 + 保存并重发
-dotnet run --project src/AvaloniaAssistant.Desktop -- --screenshot out.png --page chat --chat-edit
+dotnet run --project src/Crafto.Desktop -- --screenshot out.png --page chat --chat-edit
 
 # 文档预览窗：--preview 指定文件，docx / xlsx / pptx / pdf / 纯文本都行
-dotnet run --project src/AvaloniaAssistant.Desktop -- --screenshot out.png --page preview --preview "docs/项目介绍.pdf"
+dotnet run --project src/Crafto.Desktop -- --screenshot out.png --page preview --preview "docs/Crafto-项目介绍.pdf"
 
 # 设置页直接停在「系统设置」：检查权限、缩放、跑完提示三张卡片
-dotnet run --project src/AvaloniaAssistant.Desktop -- --screenshot out.png --page settings --settings-system
+dotnet run --project src/Crafto.Desktop -- --screenshot out.png --page settings --settings-system
 
 # 悬停提示的皮：短提示 / 中等长度 / 长路径折行三种样例
-dotnet run --project src/AvaloniaAssistant.Desktop -- --screenshot out.png --tooltips
+dotnet run --project src/Crafto.Desktop -- --screenshot out.png --tooltips
 
 # 输入框拖放提示层：文件 / 图片 / 文件夹三种落点各是什么样
-dotnet run --project src/AvaloniaAssistant.Desktop -- --screenshot out.png --composer-drop
+dotnet run --project src/Crafto.Desktop -- --screenshot out.png --composer-drop
 
 # 拖放探针：在输入框上真的走一遍路由（无 OLE，其余链路都是真的）
-dotnet run --project src/AvaloniaAssistant.Desktop -- --drop-probe "D:/some/文件.md"
+dotnet run --project src/Crafto.Desktop -- --drop-probe "D:/some/文件.md"
 
 # 隔离数据目录：设置/会话都写到这里，验收启动恢复时不碰真实数据
-dotnet run --project src/AvaloniaAssistant.Desktop -- --data-dir .tmp/verify
+dotnet run --project src/Crafto.Desktop -- --data-dir .tmp/verify
 ```
 
 插件页自己也有一组验收参数，和界面上点的是同一条命令：
 
 ```bash
 # 搜索 npm 市场（pi-package 关键词）
-dotnet run --project src/AvaloniaAssistant.Desktop -- --screenshot out.png --page plugins --plugin-search memory
+dotnet run --project src/Crafto.Desktop -- --screenshot out.png --page plugins --plugin-search memory
 
 # 展开「手动安装」表单 / 翻到安装确认态 / 检查已装包的更新
-dotnet run --project src/AvaloniaAssistant.Desktop -- --screenshot out.png --page plugins --plugin-manual
-dotnet run --project src/AvaloniaAssistant.Desktop -- --screenshot out.png --page plugins --plugin-confirm
-dotnet run --project src/AvaloniaAssistant.Desktop -- --screenshot out.png --page plugins --plugin-check-updates
+dotnet run --project src/Crafto.Desktop -- --screenshot out.png --page plugins --plugin-manual
+dotnet run --project src/Crafto.Desktop -- --screenshot out.png --page plugins --plugin-confirm
+dotnet run --project src/Crafto.Desktop -- --screenshot out.png --page plugins --plugin-check-updates
 ```
 
 `--plugin-install <包名 / git: 地址 / 本地目录>` 会**真的执行一次安装**（和点「安装」完全同一条命令），
@@ -632,19 +630,28 @@ dotnet run --project src/AvaloniaAssistant.Desktop -- --screenshot out.png --pag
 还提供一个开发用的自动发送参数，用来跑真实的端到端链路：
 
 ```bash
-dotnet run --project src/AvaloniaAssistant.Desktop -- --run "用三句话介绍你自己" --screenshot out.png
+dotnet run --project src/Crafto.Desktop -- --run "用三句话介绍你自己" --screenshot out.png
 ```
 
-它会加载 `%APPDATA%\AvaloniaAssistant\settings.json`，走完整的 Agent → HTTP → UI → 会话落盘流程。
+它会加载 `%APPDATA%\Crafto\settings.json`，走完整的 Agent → HTTP → UI → 会话落盘流程。
 
 ## 数据目录
 
+应用始终使用 Crafto 目录。macOS 的配置目录为 `~/Library/Application Support/Crafto/`，Windows 为 `%APPDATA%\Crafto\`。
+`--data-dir` 可显式指定配置目录；旧版专家包仍可导入。
+升级前请退出应用，将旧版 `AvaloniaAssistant` 配置目录、`~/AvaloniaAssistant` 和 `~/.avaloniaassistant` 的内容分别迁移到对应的新目录，
+并更新配置及会话中指向这些目录的绝对路径。若新目录已有数据，请先备份，不要直接覆盖。
+Windows 若原来已启用开机自启，请在“更多”里关闭后重新开启，以更新启动器中的可执行文件路径。
+
 ```
-%APPDATA%\AvaloniaAssistant\
+%APPDATA%\Crafto\
 ├── settings.json               # 本应用设置（模型、权限、npm 镜像…）
 ├── sessions\<session-id>.json
 ├── images\                     # 粘贴的图片
-└── Workspace\                  # 默认工作区
+└── workbench.json              # 项目、定时任务、资料库和专家
+
+~/Crafto/Workspace/            # 默认工作区目录
+~/.crafto/                     # 未选工作区时的普通任务文件
 
 ~/.pi/agent/
 ├── settings.json               # pi 的包清单 packages / 禁用工具（插件市场写这里）
@@ -662,10 +669,10 @@ dotnet run --project src/AvaloniaAssistant.Desktop -- --run "用三句话介绍�
 - **API Key 明文保存**在 `settings.json`，目前没有接 DPAPI；不要在共享机器上使用生产密钥。
 - **语音转写依赖端点**支持 `/audio/transcriptions`；DeepSeek 官方端点不支持，会给出错误提示。
 - **MCP 工具要写 `exposure: "direct"`**：不写就只有 codemode / tool_search 能碰到，模型直接调不到。
-- **插件工具的 JS 宿主还有两处毛边**（pi.net 的进程内 JS 宿主，1.4.5 引入，当前依赖 1.9.0）：
+- **插件工具的 JS 宿主**（以下问题见于 pi.net 1.9.0，1.11.0 尚未复测）：
   `fs` 读不存在的文件时抛的是 .NET 异常，JS 的 `try/catch` 接不住
   （`pi-memory` 首次写入就会踩到，先建好 `~/.pi/agent/memory/MEMORY.md` 可绕开）；
-  插件在 `session_start` 之后**动态注册**的工具不会被 allowlist 收进来。两处都要上游修。
+  插件在 `session_start` 之后**动态注册**的工具不会被 allowlist 收进来。
 - **有插件装了但跑不起来是正常的**：JS 宿主只实现了一部分 `node:*` 模块，比如 `pi-web-access` 的
   `dist/index.js` 一进来就 `require("node:async_hooks")`，宿主没有这个 shim，加载直接失败。
   这种情况「技能」页会明确写「有插件加载失败」和原因，不会只剩一个空清单。

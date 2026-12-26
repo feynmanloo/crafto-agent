@@ -3,12 +3,12 @@
 set -euo pipefail
 
 root=${1:-dist/aot-osx-arm64}
-archive=${2:-dist/AvaloniaAssistant-aot-osx-arm64.tar.xz}
+archive=${2:-dist/Crafto-aot-osx-arm64.tar.xz}
 command -v xz >/dev/null || { echo 'Install xz first (brew install xz).' >&2; exit 1; }
-[[ -x "$root/AvaloniaAssistant" && -s "$root/Assets/export-html/template.html" ]] || {
+[[ -x "$root/Crafto" && -s "$root/Assets/export-html/template.html" ]] || {
     echo "Incomplete Native AOT publish directory: $root" >&2; exit 1;
 }
-[[ $(lipo -archs "$root/AvaloniaAssistant") == arm64 ]] || {
+[[ $(lipo -archs "$root/Crafto") == arm64 ]] || {
     echo 'Expected an arm64 executable.' >&2; exit 1;
 }
 

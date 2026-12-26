@@ -1,0 +1,13 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Crafto.Abstractions/Crafto.Abstractions.csproj" />
+    <Project Path="src/Crafto.Agent/Crafto.Agent.csproj" />
+    <Project Path="src/Crafto.Storage/Crafto.Storage.csproj" />
+    <Project Path="src/Crafto.Speech/Crafto.Speech.csproj" />
+    <Project Path="src/Crafto.UI/Crafto.UI.csproj" />
+    <Project Path="src/Crafto.Desktop/Crafto.Desktop.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Crafto.Agent.Tests/Crafto.Agent.Tests.csproj" />
+  </Folder>
+</Solution>

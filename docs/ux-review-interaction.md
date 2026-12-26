@@ -1,6 +1,8 @@
 # 交互细节优化清单
 
-范围：`src/AvaloniaAssistant.UI` 的全部页面（首页、对话、侧栏、设置、技能、MCP）与几条关键运行时路径。
+> 历史记录：本文写于迁移到 AwAUI 之前，项目名称按现名 Crafto 标注。当前框架和构建方式见[桌面 UI 框架迁移](ui-framework-migration.md)。
+
+范围：`src/Crafto.UI` 的全部页面（首页、对话、侧栏、设置、技能、MCP）与几条关键运行时路径。
 方法：逐文件读交互代码，配合 `--screenshot` 出的真实界面（`artifacts/ux-review-home.png`、`artifacts/ux-review-chat.png`）核对。
 每条都标了代码位置和验收条件，可以直接拆成 issue，不用再回来问我"具体指哪里"。
 
@@ -101,7 +103,7 @@
 
 影响：中高频 · 不可逆 · 无替代
 
-**现在**：没有 `Closing` / `ShutdownRequested` 处理（grep 为空），没有托盘，没有系统通知，窗口标题固定 `Avalonia Assistant`（`MainWindow.axaml:6`）。后台跑的会话只有侧栏一个 11px 的转圈。
+**现在**：没有 `Closing` / `ShutdownRequested` 处理（grep 为空），没有托盘，没有系统通知，窗口标题固定 `Crafto`（`MainWindow.axaml:6`）。后台跑的会话只有侧栏一个 11px 的转圈。
 
 切去写文档，二十分钟后回来——不知道它什么时候跑完的，也不知道中途是不是报错了；或者关窗时它正在跑，直接没了，连"要不要等"都没问。
 
@@ -109,7 +111,7 @@
 
 **怎么改**：
 
-1. 标题随状态变：`Avalonia Assistant — 正在执行（1）`，跑完恢复。
+1. 标题随状态变：`Crafto — 正在执行（1）`，跑完恢复。
 2. 后台任务完成或进入"等待审批"时，发一条系统通知（`Microsoft.Toolkit.Uwp.Notifications` 或直接托盘气泡），点通知回到那条会话。
 3. 关窗时若存在 `IsBusy` 的会话：三选一——等它跑完 / 停止并退出 / 留在托盘继续。
 
@@ -353,7 +355,7 @@ DeepSeek 端点不支持转写，用户点完麦克风看到的是一串英文�
 
 ## P0-4 运行状态可见 + 关窗保护
 
-- 标题栏绑 `WindowTitle`：空闲 `Avalonia Assistant`，忙时 `… — 正在执行（N）`（当前页 + 后台一起数）。
+- 标题栏绑 `WindowTitle`：空闲 `Crafto`，忙时 `… — 正在执行（N）`（当前页 + 后台一起数）。
 - 后台任务跑完且人不在那条会话上：侧栏留一个未读点，打开即清；同时抛 `AttentionRequested`，
   窗口不在前台就 `FlashWindowEx` 闪任务栏（`FLASHW_TRAY`，闪 3 次）。
 - 关窗时若还有任务在跑：弹 `RunningTasksDialog`，说清会中断几个任务，给「继续等待 / 停止并退出」；

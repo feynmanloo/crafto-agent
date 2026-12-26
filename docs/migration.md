@@ -1,5 +1,7 @@
 # 旧项目功能盘点与迁移决定
 
+> 历史记录：本文写于迁移到 AwAUI 之前，项目名称按现名 Crafto 标注。当前框架和构建方式见[桌面 UI 框架迁移](ui-framework-migration.md)。
+
 旧仓库在 `scr/` 下是 net8 + ReactiveUI 的四个平台头（Desktop / Browser / Android / iOS），
 核心代码约 2600 行。下面是逐项盘点和处理方式。
 

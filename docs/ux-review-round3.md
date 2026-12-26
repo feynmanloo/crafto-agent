@@ -1,6 +1,8 @@
 # 交互细节优化清单（第三轮）
 
-> 范围：`src/AvaloniaAssistant.UI` 全部页面 + 四条跨页路径（导航、审批、关窗、保存）。
+> 历史记录：本文写于迁移到 AwAUI 之前，项目名称按现名 Crafto 标注。当前框架和构建方式见[桌面 UI 框架迁移](ui-framework-migration.md)。
+
+> 范围：`src/Crafto.UI` 全部页面 + 四条跨页路径（导航、审批、关窗、保存）。
 > 方法：逐文件读交互代码并标行号；对前两轮声称已修的项目做一次反向核对（grep + 读实现）。
 > 与 [ux-review-interaction.md](ux-review-interaction.md)、[ux-review-detail-interactions.md](ux-review-detail-interactions.md) 的关系：
 > **不重复登记**。上一轮尚未落地的项目在第二节单独列账，本轮只写新发现。
@@ -368,7 +370,7 @@ N5 要给 ChatViewModel 加"停止完成"的异步信号；N7 要给 `ChatImage`
   「不使用工作空间」的判断都以这条任务的实际目录为准。
 - 浮层顶部加固定提示；胶囊上加「已固定」角标。
 
-**验证**：`artifacts/r3-chat.png` 胶囊显示「Avalonia-Assistant 已固定」；
+**验证**：`artifacts/r3-chat.png` 胶囊显示「Crafto 已固定」；
 `artifacts/r3-ws-flyout.png` 浮层顶部提示两行完整、勾选落在实际目录那一行。
 
 ## N3 返回栈
@@ -425,7 +427,7 @@ N5 要给 ChatViewModel 加"停止完成"的异步信号；N7 要给 `ChatImage`
 
 ## 顺带发现（不是本轮引入）
 
-- 工作区 `settings.json` 在 16:36 之后被改成了 `C:/Users/xuzey/AvaloniaAssistant/Workspace`，
+- 工作区 `settings.json` 在 16:36 之后被改成了 `C:/Users/xuzey/Crafto/Workspace`，
   同时仓库里有 5 个我没碰过的文件处于修改状态（README / Program / App.axaml / UiServices / AppStyles，
   内容是 tooltip 皮肤）。看起来有另一个会话在同一个工作区并行改动，本轮没有动这些文件。
 
@@ -482,7 +484,7 @@ Grid   [task-row]         x=0 w=205   ← 244 - 38 缩进 - 1 竖线
 两区标题同一条左边缘、箭头在文字右侧、任务行有时间、会话与空间名对齐。
 `dotnet test` 112 通过；UI 与 Desktop 均 0 错误。
 
-> 本机有一个 `AvaloniaAssistant` 进程在跑（16:50 启动），占着 `src/AvaloniaAssistant.Desktop/bin`。
+> 本机有一个 `Crafto` 进程在跑（16:50 启动），占着 `src/Crafto.Desktop/bin`。
 > 本轮用 `-p:BaseOutputPath=.tmp/r3build/` 输出到独立目录完成构建与截图，没有动正在运行的那个窗口。
 > 正式 `dotnet build` 需要先关掉它。
 
@@ -723,7 +725,7 @@ UI 与 Desktop 0 错误（Desktop 仍输出到 `.tmp/r3build/`，因为主程序
 
 | 条目 | 状态 | 证据 |
 | --- | --- | --- |
-| N1 审批等待贯通 | 在，修了 1 处布局 | 窗口标题实读「Avalonia Assistant — 等你确认（1）」；`v-n1-approval.png` 侧栏盾牌 + 输入框上方常驻条 |
+| N1 审批等待贯通 | 在，修了 1 处布局 | 窗口标题实读「Crafto — 等你确认（1）」；`v-n1-approval.png` 侧栏盾牌 + 输入框上方常驻条 |
 | N4 未配置时的麦克风 | 在 | `v-n4-hint.png`：输入框下方橙条「语音输入要用模型服务的 Key 做转写…」+「去设置」 |
 | N12 设置数值校验 | 在 | `v-n12-settings.png`：2.6 / 四万 两处红字，保存按钮仍可点但会被拦 |
 | N13 导出回执 | 在 | `v-n13-toast.png`：「已导出 整理电脑配置清单.md」+「打开所在文件夹」+ 关闭 |
