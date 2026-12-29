@@ -16,6 +16,12 @@ public static class PlainWorkspace
         Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
         hidden: true);
 
+    // 默认任务目录本身就是用户资源根，不是另一个带 .pi 子目录的项目。
+    public static bool IsProject(string? path) => !string.IsNullOrWhiteSpace(path)
+        && Directory.Exists(path)
+        && !string.Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(path)), Root,
+            OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
+
     /// <summary>
     /// 这一轮任务真正读写的根：选了工作区就用它，没选（或那个目录被删了）就落到 <see cref="Root"/>。
     /// </summary>

@@ -39,11 +39,7 @@ internal static class ModelContextCatalog
 
     private static Dictionary<string, long> Snapshot()
     {
-        var path = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-            ".pi",
-            "agent",
-            "models-store.json");
+        var path = Path.Combine(Pi.CodingAgent.Config.GetAgentDir(), "models-store.json");
 
         DateTime stamp;
         try

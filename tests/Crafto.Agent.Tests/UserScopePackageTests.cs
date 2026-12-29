@@ -7,7 +7,7 @@ namespace Crafto.Agent.Tests;
 
 /// <summary>
 /// 市场装出来的是**用户级 npm 包**：写在 <c>settings.json</c> 的 <c>packages</c>，
-/// 落在 <c>~/.pi/agent/npm/node_modules/&lt;name&gt;</c>。这条路径和项目级本地包不是同一段代码，
+/// 落在 <c>~/.crafto/npm/node_modules/&lt;name&gt;</c>。这条路径和项目级本地包不是同一段代码，
 /// 单独钉一个用例——否则「装完显示成功、会话里没加载」这种问题测不出来。
 /// </summary>
 public sealed class UserScopePackageTests : IDisposable
@@ -30,8 +30,10 @@ public sealed class UserScopePackageTests : IDisposable
         }
     }
 
-    [Fact]
-    public async Task UserScopeNpmPackageExtensionLoads()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task UserScopeNpmPackageExtensionLoads(bool dynamicImport)
     {
         var agentDir = Path.Combine(_root, "agent");
         var packageDir = Path.Combine(agentDir, "npm", "node_modules", "fixture-plugin");
@@ -48,7 +50,15 @@ public sealed class UserScopePackageTests : IDisposable
               "pi": { "extensions": ["./index.ts"] }
             }
             """);
-        File.WriteAllText(Path.Combine(packageDir, "index.ts"), """
+        if (dynamicImport)
+        {
+            // pi.net #9: a bundle can select its implementation with a top-level dynamic import.
+            File.WriteAllText(Path.Combine(packageDir, "index.ts"), """
+                const register = (await import("./chunk.ts")).default;
+                export default function extension(pi: any) { register(pi); }
+                """);
+        }
+        File.WriteAllText(Path.Combine(packageDir, dynamicImport ? "chunk.ts" : "index.ts"), """
             export default function (pi: any) {
               pi.registerCommand("user-scope-hello", { description: "x", handler: async () => {} });
             }

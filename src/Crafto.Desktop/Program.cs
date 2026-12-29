@@ -22,8 +22,15 @@ internal static class Program
     {
         // 先配置本机和内网直连，再允许 DI 建立任何 HttpClient。
         LocalNetworkProxy.Apply();
+        // Finder 启动时没有终端的 Node.js 搜索路径；在创建市场服务前补齐。
+        NodeToolPath.ConfigureForDesktop();
         ParseArguments(args);
         AppPaths.EnsureCreated();
+        // pi.net 的内置 MCP 扩展会自行调用 Config.GetAgentDir()，必须在构造任何 Pi 服务前配置。
+        if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("PI_CODING_AGENT_DIR")))
+        {
+            Environment.SetEnvironmentVariable("PI_CODING_AGENT_DIR", PlainWorkspace.Root);
+        }
 
         var services = new ServiceCollection();
         services.AddSingleton<ISettingsProvider>(_ => new JsonSettingsProvider());

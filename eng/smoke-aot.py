@@ -56,18 +56,25 @@ def document_fixtures(workspace):
           </p:txBody></p:sp></p:spTree></p:cSld></p:sld>''')
 
 
-def fixtures(root):
-    workspace = root / 'workspace'
-    pi = workspace / '.pi'
+def fixtures(root, user_scope):
+    workspace = root / 'HOME' / '.crafto' if user_scope else root / 'workspace'
+    pi = workspace if user_scope else workspace / '.pi'
     pi.mkdir(parents=True)
     plugin = root / 'plugin'
     plugin.mkdir()
     write_json(plugin / 'package.json', {'name': 'aot-fixture', 'version': '1.0.0', 'pi': {'extensions': ['./index.ts']}})
-    (plugin / 'index.ts').write_text('''export default function (pi: any) {
+    # pi.net #9: exercise import at module initialization AND in the actual tool callback.
+    (plugin / 'index.ts').write_text("""const register = (await import('./register.js')).default;
+    export default function (pi: any) { register(pi); }""", encoding='utf-8')
+    (plugin / 'register.js').write_text("""export default function register(pi) {
       pi.registerTool({ name: 'fixture_echo', label: 'Fixture echo', description: 'Echo text',
         parameters: {type:'object', properties:{text:{type:'string'}}, required:['text']},
-        execute: async (_id: string, args: any) => ({content:[{type:'text',text:'ts:' + args.text}]}) });
-    }''', encoding='utf-8')
+        execute: async (_id, args) => {
+          const { echo } = await import('./echo.js');
+          return {content:[{type:'text', text:echo(args.text)}]};
+        } });
+    }""", encoding='utf-8')
+    (plugin / 'echo.js').write_text("export const echo = text => 'ts:' + text;", encoding='utf-8')
     write_json(pi / 'settings.json', {'packages': [plugin.as_posix()]})
     server = root / 'echo.cjs'
     server.write_text('''require('readline').createInterface({input:process.stdin}).on('line', line => {
@@ -129,8 +136,7 @@ class Model(BaseHTTPRequestHandler):
         self.wfile.write(b'data: [DONE]\n\n')
 
 
-def run(binary, root):
-    workspace = fixtures(root)
+def run(binary, root, user_scope=False):
     data = root / 'data'
     data.mkdir()
     # Only the temporary settings and local fixtures get unattended tool approval.
@@ -139,12 +145,15 @@ def run(binary, root):
         folder = root / key
         folder.mkdir()
         env[key] = str(folder)
+    if user_scope:
+        env.pop('PI_CODING_AGENT_DIR')
+    workspace = fixtures(root, user_scope)
     with HTTPServer(('127.0.0.1', 0), Model) as model:
         model.requests = []
         profile = {'id': 'fixture', 'provider': 'Custom', 'model': 'aot-test', 'apiKey': 'local-only',
                    'baseUrl': f'http://127.0.0.1:{model.server_port}/v1'}
         write_json(data / 'settings.json', {'models': [profile], 'activeModelId': 'fixture', 'permission': 'FullAccess',
-                                            'workspacePath': str(workspace), 'trustWorkspace': True})
+                                            'workspacePath': '' if user_scope else str(workspace), 'trustWorkspace': True})
         worker = Thread(target=model.serve_forever, daemon=True)
         worker.start()
         try:
@@ -172,12 +181,17 @@ def run(binary, root):
                 raise RuntimeError(f'Invalid Office archive: {doc}')
     if 'NativeStreamComplete' not in str(sessions) or not (root / 'chat.png').is_file():
         raise RuntimeError('Missing streamed reply or screenshot')
+    if user_scope and (workspace / '.pi').exists():
+        raise RuntimeError('Unexpected nested .pi directory in the Crafto user root')
     print('SSE response and session persistence OK')
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('binary', type=Path)
+    parser.add_argument('--user-scope', action='store_true', help='Use the isolated home/.crafto without a project (macOS/Linux)')
     args = parser.parse_args()
+    if args.user_scope and os.name != 'posix':
+        parser.error('--user-scope requires isolated POSIX HOME')
     with tempfile.TemporaryDirectory(prefix='desktop-aot-') as temp:
-        run(args.binary.resolve(strict=True), Path(temp))
+        run(args.binary.resolve(strict=True), Path(temp), args.user_scope)

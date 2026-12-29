@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using Crafto.Abstractions;
 using Pi.Agent;
 using Pi.Agent.Types;
@@ -49,8 +48,6 @@ internal sealed class CodingSessionFactory
         _ => name,
     };
 
-    // Jint 注册 JS/TS 工具时通过反射调用该接口；仅保留 Pi 程序集不能生成对应的 AOT 调用入口。
-    [DynamicDependency(nameof(IDictionary<string, object>.TryGetValue), typeof(IDictionary<string, object>))]
     public static async Task<AgentSession> CreateAsync(
         AssistantSettings settings,
         string cwd,
@@ -128,7 +125,7 @@ internal sealed class CodingSessionFactory
         var settingsManager = SettingsManager.Create(cwd, agentDir, new SettingsManagerCreateOptions
         {
             // 项目级 mcp.json / AGENTS.md 只在受信任项目里读；信任与否由本地设置决定。
-            ProjectTrusted = settings.TrustWorkspace,
+            ProjectTrusted = settings.TrustWorkspace && PlainWorkspace.IsProject(cwd),
         });
 
         // 关掉的技能在加载结果里摘掉：SDK 只认加载器给出的清单，磁盘上的 SKILL.md 一个字不动，

@@ -5,31 +5,34 @@ using Pi.CodingAgent;
 namespace Crafto.Agent;
 
 /// <summary>
-/// 扫描 CodingAgent 约定的目录：<c>~/.pi/agent/skills</c>、<c>&lt;工作区&gt;/.pi/skills</c>、
+/// 扫描 CodingAgent 约定的目录：<c>~/.crafto/skills</c>、<c>&lt;工作区&gt;/.pi/skills</c>、
 /// 两份 <c>mcp.json</c>。只读配置，不发起 MCP 连接——连不连得上由会话启动时决定。
 /// </summary>
 internal static class CapabilityScanner
 {
-    public static AgentCapabilities Scan(AssistantSettings settings)
+    public static AgentCapabilities Scan(AssistantSettings settings) => Scan(settings, Config.GetAgentDir());
+
+    internal static AgentCapabilities Scan(AssistantSettings settings, string agentDir)
     {
-        var workspace = ResolveWorkspace(settings.WorkspacePath);
-        var agentDir = Config.GetAgentDir();
-        var projectDir = Path.Combine(workspace, Config.ConfigDirName);
-
-        var skills = new List<AgentSkillInfo>();
-        skills.AddRange(ReadSkills(Path.Combine(agentDir, "skills"), isProjectScope: false));
-        skills.AddRange(ReadSkills(Path.Combine(projectDir, "skills"), isProjectScope: true));
-
-        var servers = new List<McpServerInfo>();
-        servers.AddRange(ReadMcpServers(Path.Combine(agentDir, "mcp.json"), isProjectScope: false));
-        servers.AddRange(ReadMcpServers(Path.Combine(projectDir, "mcp.json"), isProjectScope: true));
+        var project = settings.TrustWorkspace && PlainWorkspace.IsProject(settings.WorkspacePath);
+        var target = project ? Path.Combine(settings.WorkspacePath, Config.ConfigDirName) : agentDir;
+        var skills = ReadSkills(Path.Combine(agentDir, "skills"), isProjectScope: false).ToList();
+        var servers = ReadMcpServers(Path.Combine(agentDir, "mcp.json"), isProjectScope: false).ToList();
+        if (project)
+        {
+            skills.AddRange(ReadSkills(Path.Combine(target, "skills"), isProjectScope: true));
+            var local = ReadMcpServers(Path.Combine(target, "mcp.json"), isProjectScope: true).ToList();
+            // 与运行时一致，同名时项目配置优先，避免同一张卡片探测或修改错误的文件。
+            servers.RemoveAll(global => local.Any(item => item.Name == global.Name));
+            servers.AddRange(local);
+        }
 
         return new AgentCapabilities(
             BuiltinTools(settings.Permission),
             skills,
             servers,
-            Path.Combine(projectDir, "skills"),
-            Path.Combine(projectDir, "mcp.json"));
+            Path.Combine(target, "skills"),
+            Path.Combine(target, "mcp.json"));
     }
 
     private static IReadOnlyList<AgentToolInfo> BuiltinTools(PermissionMode permission)
@@ -150,7 +153,7 @@ internal static class CapabilityScanner
             var results = new List<McpServerInfo>();
             foreach (var server in servers.EnumerateObject())
             {
-                results.Add(new McpServerInfo(server.Name, DescribeTarget(server.Value), isProjectScope));
+                results.Add(new McpServerInfo(server.Name, DescribeTarget(server.Value), isProjectScope) { ConfigPath = file });
             }
 
             return results;
@@ -188,5 +191,4 @@ internal static class CapabilityScanner
         return "stdio";
     }
 
-    private static string ResolveWorkspace(string? workspacePath) => PlainWorkspace.Resolve(workspacePath);
 }

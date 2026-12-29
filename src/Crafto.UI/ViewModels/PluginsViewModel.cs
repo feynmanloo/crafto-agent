@@ -123,6 +123,9 @@ public sealed partial class MarketPluginViewModel : ObservableObject
     [ObservableProperty]
     private string? progress;
 
+    [ObservableProperty]
+    private string? installError;
+
     public bool CanInstall => !IsInstalled && !IsInstalling;
 
     public string ActionText => IsInstalled ? "已安装" : IsInstalling ? "安装中…" : "安装";
@@ -132,6 +135,7 @@ public sealed partial class MarketPluginViewModel : ObservableObject
     {
         if (CanInstall)
         {
+            InstallError = null;
             IsConfirming = true;
         }
     }
@@ -286,20 +290,33 @@ public sealed partial class PluginsViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(InstallScopeHint))]
     private bool installToWorkspace;
 
-    public bool CanInstallToWorkspace => !string.IsNullOrWhiteSpace(_host.Settings.WorkspacePath);
+    public bool CanInstallToWorkspace => PlainWorkspace.IsProject(_host.Settings.WorkspacePath) && _host.Settings.TrustWorkspace;
 
     public string InstallScopeText => InstallToWorkspace ? "装到当前工作区" : "装到用户目录";
 
-    public string InstallScopeHint => CanInstallToWorkspace
-        ? "项目级包只在当前工作区生效，写进 .pi/settings.json"
-        : "还没有选工作区，只能装到用户目录";
+    public string InstallScopeHint => InstallToWorkspace
+        ? $"写入 {Ui.ShortenPath(_host.Settings.WorkspacePath)} 的 .pi/settings.json，只在该工作区生效"
+        : CanInstallToWorkspace ? "用户级包对所有工作区生效，点击切换为项目级" : "未选择受信任的工作区，只能装到用户目录";
+
+    partial void OnInstallToWorkspaceChanged(bool value) => RefreshMarketState();
+
+    partial void OnShowingMarketChanged(bool value)
+    {
+        if (!value)
+        {
+            foreach (var item in Market)
+            {
+                item.IsConfirming = false;
+            }
+        }
+    }
 
     [RelayCommand]
     private void ToggleInstallScope()
     {
-        if (!CanInstallToWorkspace)
+        if (!InstallToWorkspace && !CanInstallToWorkspace)
         {
-            ShowNotice("先选一个工作区，才能装项目级插件。", isError: true);
+            ShowNotice("先选择受信任的工作区，才能装项目级插件。", isError: true);
             return;
         }
 
@@ -356,6 +373,7 @@ public sealed partial class PluginsViewModel : ObservableObject
         }
 
         var token = ++_searchToken;
+        var noticeVersion = _noticeVersion;
         var from = reset ? 0 : Market.Count;
         _query = query;
         IsSearchingMarket = true;
@@ -401,7 +419,11 @@ public sealed partial class PluginsViewModel : ObservableObject
             {
                 Market.Clear();
                 _hasMore = false;
-                ShowNotice($"市场连不上：{ex.Message}。可以直接用「手动安装」填包名或 git 地址。", isError: true);
+                // 进入页面时的后台搜索可能晚于安装结束，不能覆盖更新的安装结果。
+                if (noticeVersion == _noticeVersion)
+                {
+                    ShowNotice($"市场连不上：{ex.Message}。可以直接用「手动安装」填包名或 git 地址。", isError: true);
+                }
                 OnPropertyChanged(nameof(HasMarket));
                 OnPropertyChanged(nameof(ShowMarketEmpty));
                 OnPropertyChanged(nameof(HasMore));
@@ -418,7 +440,9 @@ public sealed partial class PluginsViewModel : ObservableObject
     }
 
     private HashSet<string> InstalledNames()
-        => Installed.Select(item => item.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        => Installed.Where(item => !item.IsMissing && item.IsProjectScope == InstallToWorkspace
+                                   && item.Source.StartsWith("npm:", StringComparison.Ordinal))
+            .Select(item => item.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
     // ---- 清单 ----
 
@@ -444,9 +468,15 @@ public sealed partial class PluginsViewModel : ObservableObject
         OnPropertyChanged(nameof(InstallScopeHint));
 
         // 装完 / 卸完之后市场里的按钮状态要跟着变，不用重新联网。
+        RefreshMarketState();
+    }
+
+    private void RefreshMarketState()
+    {
         var names = InstalledNames();
         foreach (var item in Market)
         {
+            item.IsConfirming = false;
             item.IsInstalled = names.Contains(item.Name);
         }
     }
@@ -656,11 +686,12 @@ public sealed partial class PluginsViewModel : ObservableObject
     [RelayCommand]
     private async Task InstallAsync(MarketPluginViewModel? item)
     {
-        if (item is null || !item.CanInstall)
+        if (item is null || !item.IsConfirming || !item.CanInstall || !Market.Contains(item))
         {
             return;
         }
 
+        item.IsConfirming = false;
         item.IsInstalling = true;
         var progress = new Progress<string>(text =>
         {
@@ -673,15 +704,14 @@ public sealed partial class PluginsViewModel : ObservableObject
 
         try
         {
-            if (await InstallAsync("npm:" + item.Name, InstallToWorkspace, progress))
+            if (!await InstallAsync("npm:" + item.Name, InstallToWorkspace, progress))
             {
-                item.IsInstalled = true;
+                item.InstallError = Notice;
             }
         }
         finally
         {
             item.IsInstalling = false;
-            item.IsConfirming = false;
             item.Progress = null;
         }
     }
@@ -710,12 +740,16 @@ public sealed partial class PluginsViewModel : ObservableObject
             _host.Runtime.InvalidateSessions();
             Refresh();
 
-            var installedName = Installed
-                .FirstOrDefault(item => string.Equals(item.Source, result.Source, StringComparison.OrdinalIgnoreCase))
-                ?.Name;
+            var installed = Installed.FirstOrDefault(item => !item.IsMissing && item.IsProjectScope == projectScope
+                && (item.Source == result.Source || item.Info.InstalledPath == result.Path));
+            if (installed is null)
+            {
+                ShowNotice($"重新扫描未找到 {result.Source}，请检查安装目录和 settings.json 后重试。", isError: true);
+                return false;
+            }
 
             ShowNotice(
-                $"已安装 {installedName ?? result.Source}，写进"
+                $"已安装 {installed.Name}，写进"
                 + (projectScope ? "工作区的 .pi/settings.json" : " settings.json")
                 + "。下一条消息生效——会重建会话上下文，长任务可能要重放一遍。",
                 isError: false);
@@ -723,7 +757,7 @@ public sealed partial class PluginsViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            ShowNotice($"装不上 {source}：{ex.Message}", isError: true);
+            ShowNotice($"装不上 {source}：{ex.Message}。请检查安装源和权限后重试。", isError: true);
             return false;
         }
         finally
@@ -815,8 +849,11 @@ public sealed partial class PluginsViewModel : ObservableObject
 
     partial void OnNoticeChanged(string? value) => OnPropertyChanged(nameof(HasNotice));
 
+    private int _noticeVersion;
+
     private void ShowNotice(string message, bool isError)
     {
+        _noticeVersion++;
         NoticeIsError = isError;
         Notice = message;
         OnPropertyChanged(nameof(NoticeIsError));

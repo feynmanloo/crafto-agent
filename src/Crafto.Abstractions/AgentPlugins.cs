@@ -78,10 +78,10 @@ public sealed record AgentPluginInstallResult(bool Ok, string Source, string Det
 /// </summary>
 public interface IPluginStore
 {
-    /// <summary>用户级 npm 包的安装根目录（<c>~/.pi/agent/npm</c>）。</summary>
+    /// <summary>用户级 npm 包的安装根目录（<c>~/.crafto/npm</c>）。</summary>
     string PackagesRoot { get; }
 
-    /// <summary>手动放置扩展的目录（<c>~/.pi/agent/extensions</c>）。</summary>
+    /// <summary>手动放置扩展的目录（<c>~/.crafto/extensions</c>）。</summary>
     string ExtensionsRoot { get; }
 
     /// <summary>读 <c>settings.json</c> 里的包清单，并补上磁盘上的实际安装状态与启用状态。</summary>

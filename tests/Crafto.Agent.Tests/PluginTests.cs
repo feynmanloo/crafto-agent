@@ -1,4 +1,5 @@
 using Crafto.Abstractions;
+using Pi.CodingAgent.Core;
 using Xunit;
 
 namespace Crafto.Agent.Tests;
@@ -28,6 +29,88 @@ public sealed class PluginTests : IDisposable
         catch (IOException)
         {
             // 临时目录清理失败不影响断言。
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task MarketInstallPersistsAndRediscoversPackageInRequestedScope(bool projectScope)
+    {
+        var settings = new TestSettings();
+        settings.Current.WorkspacePath = _root;
+        var agent = Path.Combine(_root, "agent");
+        var root = projectScope ? Path.Combine(_root, ".pi") : agent;
+        var runner = new FixtureNpm(root);
+        var store = new PiPluginStore(settings, agent, runner);
+        var result = await store.InstallAsync("npm:@test/fixture", projectScope);
+
+        Assert.True(result.Ok, result.Detail);
+        Assert.Contains("npm:@test/fixture", File.ReadAllText(Path.Combine(root, "settings.json")));
+        var plugin = Assert.Single(new PiPluginStore(settings, agent, runner).ListInstalled());
+        Assert.Equal(projectScope, plugin.IsProjectScope);
+        Assert.Equal("@test/fixture", plugin.Name);
+        Assert.Equal(Path.Combine(root, "npm", "node_modules", "@test", "fixture"), plugin.InstalledPath);
+        Assert.Single(plugin.Extensions);
+    }
+
+    [Theory]
+    [InlineData("npm-error", "E404")]
+    [InlineData("missing-package", "package.json")]
+    [InlineData("failed-write", "settings.json")]
+    [InlineData("invalid-json", "settings.json")]
+    [InlineData("untrusted", "受信任")]
+    [InlineData("missing-workspace", "工作区")]
+    public async Task FailedMarketInstallDoesNotReportSuccess(string failure, string reason)
+    {
+        var settings = new TestSettings();
+        settings.Current.WorkspacePath = failure == "missing-workspace" ? Path.Combine(_root, "absent") : _root;
+        settings.Current.TrustWorkspace = failure != "untrusted";
+        var config = Path.Combine(_root, ".pi", "settings.json");
+        Directory.CreateDirectory(Path.GetDirectoryName(config)!);
+        if (failure == "invalid-json") File.WriteAllText(config, "{");
+        if (failure == "failed-write") Directory.CreateDirectory(config);
+        var runner = new FixtureNpm(Path.Combine(_root, ".pi"), failure);
+        var store = new PiPluginStore(settings, Path.Combine(_root, "agent"), runner);
+        var result = await store.InstallAsync("npm:@test/fixture", projectScope: true);
+
+        Assert.False(result.Ok);
+        Assert.Contains(reason, result.Detail);
+        Assert.Contains("重试", result.Detail);
+        Assert.Equal(failure is "failed-write" or "missing-package" or "npm-error", runner.Ran);
+        if (failure == "invalid-json") Assert.Equal("{", File.ReadAllText(config));
+        else Assert.False(File.Exists(config));
+    }
+
+    // 使用真实 pi 包管理器和 settings.json，只替换 npm 子进程，不访问网络和用户配置。
+    private sealed class FixtureNpm(string root, string? failure = null) : IPackageCommandRunner
+    {
+        public bool Ran { get; private set; }
+
+        public Task<string> RunAsync(string command, IReadOnlyList<string> arguments,
+            PackageProcessOptions? options = null, CancellationToken cancellationToken = default)
+        {
+            Assert.Equal("npm", command);
+            Assert.Contains("install", arguments);
+            Assert.Contains("@test/fixture", arguments);
+            Ran = true;
+            if (failure == "npm-error")
+            {
+                throw new InvalidOperationException("npm exited 1: npm warn deprecated\nnpm error code E404");
+            }
+
+            if (failure != "missing-package")
+            {
+                var prefix = Path.Combine(root, "npm");
+                Assert.Contains(prefix, arguments);
+                var package = Path.Combine(prefix, "node_modules", "@test", "fixture");
+                Directory.CreateDirectory(package);
+                File.WriteAllText(Path.Combine(package, "package.json"),
+                    """{"name":"@test/fixture","version":"1.0.0","pi":{"extensions":["./index.js"]}}""");
+                File.WriteAllText(Path.Combine(package, "index.js"), "// fixture");
+            }
+
+            return Task.FromResult("");
         }
     }
 

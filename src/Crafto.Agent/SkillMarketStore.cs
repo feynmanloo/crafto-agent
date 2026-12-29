@@ -1,9 +1,8 @@
-using System.Diagnostics;
+using System.ComponentModel;
 using System.Net;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Crafto.Abstractions;
-using Pi.CodingAgent.Core;
 using Pi.CodingAgent.Utils;
 
 namespace Crafto.Agent;
@@ -19,7 +18,7 @@ namespace Crafto.Agent;
 /// 由官方 CLI 解析最稳，装完再整目录拷进本应用的技能目录。</item>
 /// </list>
 /// </summary>
-public sealed partial class SkillMarketStore(ISettingsProvider settings) : ISkillMarket
+public sealed partial class SkillMarketStore : ISkillMarket
 {
     private const string SearchEndpoint = "https://skills.sh/api/search";
     private const string SiteBase = "https://skills.sh";
@@ -33,7 +32,21 @@ public sealed partial class SkillMarketStore(ISettingsProvider settings) : ISkil
     /// <summary>下面这个接口对少于 2 个字符的查询直接返回 400。</summary>
     private const int MinQueryLength = 2;
 
-    private readonly HttpClient _http = CreateHttp();
+    private readonly ISettingsProvider _settings;
+    private readonly HttpClient _http;
+    private readonly string _npx;
+    private readonly int _timeoutMs;
+
+    public SkillMarketStore(ISettingsProvider settings)
+        : this(settings, CreateHttp(), OperatingSystem.IsWindows() ? "npx.cmd" : "npx", 180_000) { }
+
+    internal SkillMarketStore(ISettingsProvider settings, HttpClient http, string npx, int timeoutMs)
+    {
+        _settings = settings;
+        _http = http;
+        _npx = npx;
+        _timeoutMs = timeoutMs;
+    }
 
     private static HttpClient CreateHttp()
     {
@@ -186,25 +199,24 @@ public sealed partial class SkillMarketStore(ISettingsProvider settings) : ISkil
         {
             Directory.CreateDirectory(sandbox);
 
-            var (exitCode, output) = RunNpx(sandbox, item, cancellationToken);
-            if (exitCode is not 0)
+            // SpawnSync 会阻塞到 CLI 退出，不能在 UI 线程上等网络。
+            var error = await Task.Run(() => RunNpx(sandbox, item), cancellationToken).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
+            if (error is not null)
             {
-                // CLI 在非 TTY 下有时把错误写到 stdout，两个都带上一句才好排查。
-                return new AgentSkillInstallResult(
-                    false,
-                    $"npx 退出码 {exitCode}：{(output.Length == 0 ? "没有输出" : output.Trim())}");
+                return new AgentSkillInstallResult(false, error);
             }
 
             var landed = Path.Combine(sandbox, ".agents", "skills");
             var directories = Directory.Exists(landed)
-                ? Directory.GetDirectories(landed)
+                ? Directory.GetDirectories(landed).Where(dir => File.Exists(Path.Combine(dir, "SKILL.md"))).ToArray()
                 : [];
 
             if (directories.Length == 0)
             {
                 return new AgentSkillInstallResult(
                     false,
-                    "装完了但没在落地目录里找到技能，多半是仓库结构变了或网络中断。");
+                    "未找到技能文件 SKILL.md，请检查仓库中的技能名和网络后重试。");
             }
 
             // 正常只会有一个；多个时取名字最接近的那个，免得把整仓库搬进来。
@@ -220,7 +232,7 @@ public sealed partial class SkillMarketStore(ISettingsProvider settings) : ISkil
 
             return new AgentSkillInstallResult(true, $"已装到 {target}");
         }
-        catch (Exception exception)
+        catch (Exception exception) when (exception is not OperationCanceledException)
         {
             return new AgentSkillInstallResult(false, "装不上：" + exception.Message);
         }
@@ -233,32 +245,89 @@ public sealed partial class SkillMarketStore(ISettingsProvider settings) : ISkil
     /// <summary>
     /// 自己起进程，不走 <c>PiPackageCommandRunner</c>：那个执行器把指向 127.0.0.1 的代理当成
     /// 「别的宿主注入的临时端口」摘掉，可用户的 Clash 就开在本机回环上——而 skills CLI 要访问
-    /// skills.sh 和 GitHub，摘掉代理就直接 exit 1。这里只换 npm 源，代理原样继承。
+    /// skills.sh 和 GitHub，摘掉代理就直接 exit 1。保留显式代理；macOS 额外为 GitHub 的 Git 子进程解析系统 PAC。
     /// </summary>
-    private (int ExitCode, string Output) RunNpx(
-        string workingDirectory,
-        AgentSkillMarketItem item,
-        CancellationToken cancellationToken)
+    private string? RunNpx(string workingDirectory, AgentSkillMarketItem item)
     {
-        cancellationToken.ThrowIfCancellationRequested();
-
+        var environment = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["npm_config_registry"] = _settings.Current.NpmRegistry,
+            ["NO_COLOR"] = "1",
+        };
+        MacGitProxy.Apply(environment, workingDirectory, item.Source);
         var result = ChildProcess.SpawnSync(
-            OperatingSystem.IsWindows() ? "npx.cmd" : "npx",
+            _npx,
             ["-y", "skills", "add", item.Source, "--skill", item.SkillId, "-y"],
             new SpawnSyncOptions
             {
                 Cwd = workingDirectory,
-                TimeoutMs = 180_000,
+                TimeoutMs = _timeoutMs,
                 WindowsHide = true,
-                // 空覆盖层 = 继承父进程环境（含代理），只把 registry 换成设置里的镜像。
-                Env = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase)
-                {
-                    ["npm_config_registry"] = settings.Current.NpmRegistry,
-                },
+                Env = environment,
             });
 
-        return (result.Status ?? -1, (result.Stderr ?? string.Empty) + (result.Stdout ?? string.Empty));
+        // 启动失败和超时都没有退出码，原因在 Error，不能伪造一个 -1。
+        const string nodeHint = "请安装 Node.js（含 npm），确认 node -v 和 npx -v 可用，再重启 Crafto。";
+        if (result.Error is TimeoutException)
+        {
+            return $"npx 安装超时（{Math.Ceiling(_timeoutMs / 1000d)} 秒），请检查 npm 源、代理和 GitHub 连接后重试。";
+        }
+
+        if (result.Error is Win32Exception { NativeErrorCode: 2 } or FileNotFoundException)
+        {
+            return "找不到 npx 或其解释器。" + nodeHint;
+        }
+
+        if (result.Error is not null)
+        {
+            return "无法运行 npx，请检查执行权限和 PATH：" + result.Error.Message;
+        }
+
+        if (result.Status == 0)
+        {
+            return null;
+        }
+
+        var status = result.Status is int code ? $"npx 退出码 {code}" : "未取得 npx 退出状态";
+        // CLI 在非 TTY 下也会把错误写到 stdout。限制通知长度，避免整段日志挤掉市场页面。
+        var output = CleanOutput($"{result.Stderr}\n{result.Stdout}");
+        if (output.Length == 0)
+        {
+            return $"{status}，无输出。请检查 npx -v、npm 源和 GitHub 连接后重试。";
+        }
+
+        if (result.Status == 127 && output.Contains("node", StringComparison.OrdinalIgnoreCase))
+        {
+            return $"{status}：找不到 node。" + nodeHint;
+        }
+
+        var fatal = output.Split('\n').FirstOrDefault(line => line.Contains("fatal:", StringComparison.OrdinalIgnoreCase));
+        if (fatal is not null)
+        {
+            if (fatal.Contains("github.com", StringComparison.OrdinalIgnoreCase) &&
+                (fatal.Contains("Failed to connect", StringComparison.OrdinalIgnoreCase) ||
+                 fatal.Contains("timed out", StringComparison.OrdinalIgnoreCase) ||
+                 fatal.Contains("Couldn't connect", StringComparison.OrdinalIgnoreCase)))
+            {
+                return "Git 无法连接 github.com:443，未能下载技能仓库。请检查网络和 GitHub 代理后重试；更换 npm 源不能解决 Git 连接问题。";
+            }
+            output = fatal;
+        }
+
+        return $"{status}：" + (output.Length > 600 ? output[..300] + "…" + output[^300..] : output);
     }
+
+    internal static string CleanOutput(string text)
+    {
+        var lines = TerminalEscape().Replace(text, "").Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries);
+        return string.Join('\n', lines.Select(line => line.Trim(' ', '\t', '│', '┌', '└', '■'))
+            .Where(line => line.Length > 0 && !line.Contains('█') && !line.Contains('═') &&
+                           !line.StartsWith("Tip:", StringComparison.OrdinalIgnoreCase) &&
+                           !line.Equals("skills", StringComparison.OrdinalIgnoreCase)));
+    }
+
+    [GeneratedRegex(@"(?:\x1b\[|\x9b)[0-?]*[ -/]*[@-~]|\[(?:\d+G|J|\?25[hl])")]
+    private static partial Regex TerminalEscape();
 
     /// <summary>CLI 落盘时会把名字转成 slug（小写、空格改连字符）。</summary>
     private static string ToSlug(string name)

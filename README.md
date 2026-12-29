@@ -92,7 +92,7 @@ Windows x64 / macOS arm64 桌面 AI 助理。Agent 循环用 [pi.net](https://gi
   `pi-package`（和 pi 官方 gallery 同一份来源，分页加载），也可以手动填包名 / `npm:` 版本 / `git:` 地址 /
   本地目录；装用户级还是当前工作区（项目级）由页面上的开关决定。已装的能**停用**（包留在 `settings.json`，
   pi 不再加载它的资源）、能**检查更新并升级**、能一键卸载；扩展目录里手工放的 `.ts` / `.js` / `.dll`
-  也一并列出。pi.net 的进程内 JS 宿主（1.4.5 引入，当前依赖 1.11.0）直接加载 TypeScript 扩展，
+  也一并列出。pi.net 的进程内 JS 宿主（1.4.5 引入，当前依赖 1.12.1）直接加载 TypeScript 扩展，
   不用先编译成程序集。
   插件注册的工具会进会话，并在「技能」页单独列出来、可以逐个关掉；它们没有本地元数据，按「会改本机」对待——
   只读模式不执行，其它模式逐次确认（和 MCP 工具同一套策略）。
@@ -117,7 +117,7 @@ Windows x64 / macOS arm64 桌面 AI 助理。Agent 循环用 [pi.net](https://gi
 | 层 | 框架 | 引用包 | 版本 |
 | --- | --- | --- | --- |
 | UI 框架 | [AwAUI](https://awaui.com/llms.txt) + [AwA.Arc](https://www.nuget.org/packages/AwAUI.Arc.Primitives) | `AwAUI.Desktop.App`、`AwAUI.Arc.Primitives`、`AwAUI.Arc.Fonts`、`AwAUI.Arc.Markdown`、`AwAUI.Arc.Highlighting` | 0.3.16 / 0.3.7 |
-| Agent 框架 | [pi.net](https://github.com/AIDotNet/pi.net)（Pi 的 .NET 移植） | `Pi.CodingAgent` / `Pi.Agent`（传递引入 `Pi.Ai` / `Pi.Mcp` 等） | 1.11.0 |
+| Agent 框架 | [pi.net](https://github.com/AIDotNet/pi.net)（Pi 的 .NET 移植） | `Pi.CodingAgent` / `Pi.Agent`（传递引入 `Pi.Ai` / `Pi.Mcp` 等） | 1.12.1 |
 
 - **AwAUI 负责窗口和布局，AwA.Arc 提供控件、主题、图标、字体、Markdown 与代码高亮**。桌面入口在
   `src/Crafto.Desktop/Program.cs`，组件在 `src/Crafto.UI/AwaViews/`，使用强类型 C# 而不是 XAML。
@@ -246,6 +246,12 @@ dotnet publish src/Crafto.Desktop -c Release -r win-x64 --self-contained true \
 
 首次运行时内容文件会解到 `%TEMP%\.net\` 下，之后启动直接复用。
 
+### macOS 本地预览版
+
+在 Apple Silicon Mac 上运行 `python3 -I eng/publish-preview.py`（需要 .NET 11 SDK、Xcode 命令行工具和 xz）。
+脚本读取 `Directory.Build.props` 中的正式版本号，按本机日期生成 `1.1.0-preview.20261227001` 形式的版本号，归档写入 `dist/<版本号>/`。
+每天从 `001` 开始，每次发布占用一个序号，构建失败不复用。编号保存在 `${XDG_STATE_HOME:-~/.local/state}/crafto/previews`，清理 `dist/` 不会重置当天序号。普通构建与正式版本号不受影响。
+
 ### Native AOT（原生映像）
 
 pi.net 从 **1.5.2.1** 起支持 Native AOT。本项目可发布 Windows x64 的 PE 映像或 macOS arm64 的
@@ -277,7 +283,6 @@ bash eng/package-osx-arm64.sh
 | `JsonSerializerIsReflectionEnabledByDefault=true` | AOT 下默认关闭反射 JSON，必须打开，Pi 包内与本项目 source-gen 上下文链尾的反射兜底才有效 |
 | `AotPreserveAll`（默认关闭） | 默认按可达性裁剪。排查问题可带 `-p:AotPreserveAll=true` 恢复 18 个程序集根及完整类型元数据，使用新的输出目录做对比 |
 | `StorageJsonContext` | JIT 与 AOT 共用设置、会话、工作台和专家包的源生成 JSON 契约；工具参数使用 `AssistantAotJsonContext` |
-| `DynamicDependency`（`CodingSessionFactory.CreateAsync`） | 为 Jint 注册插件工具保留 `IDictionary<string, object>.TryGetValue` 的反射调用入口 |
 | `DebugType=none` | 避免 ILC 甩出几百 MB 的 pdb；需要符号用 `-p:DebugType=portable` 覆盖 |
 
 匿名类型在 AOT 下没有可生成的 `JsonTypeInfo`：连接测试与 MCP 握手的请求体改用 `JsonObject`
@@ -303,7 +308,7 @@ HOME="$smoke_dir/home" PI_CODING_AGENT_DIR="$smoke_dir/pi" \
 .NET 11 升级已在 macOS arm64 上验证还原、Release 构建、测试，以及普通版与 Native AOT 的真实桌面启动。
 原生版通过首页、设置、对话和技能页截图检查；设置的无效值会禁用保存，从对话进入设置再返回会回到原任务。
 Windows x64 框架依赖版及自包含单文件版已成功交叉发布；Windows 桌面启动仍需在 Windows 上验证。
-`Pi.CodingAgent` 1.11.0 已要求 `YamlDotNet` 18.1.2 或更高版本，无需再单独引用来修复 [GHSA-r5w3-c3gf-w53h](https://github.com/advisories/GHSA-r5w3-c3gf-w53h)。
+`Pi.CodingAgent` 1.12.1 已要求 `YamlDotNet` 18.1.2 或更高版本，无需再单独引用来修复 [GHSA-r5w3-c3gf-w53h](https://github.com/advisories/GHSA-r5w3-c3gf-w53h)。
 
 ### 原生包回归
 
@@ -313,11 +318,13 @@ Windows x64 框架依赖版及自包含单文件版已成功交叉发布；Windo
 check_dir=$(mktemp -d)
 tar -xJf dist/Crafto-aot-osx-arm64.tar.xz -C "$check_dir"
 python3 -I eng/smoke-aot.py "$check_dir/Crafto"
+# macOS/Linux：再验证未选择项目时的用户级资源路径
+python3 -I eng/smoke-aot.py "$check_dir/Crafto" --user-scope
 ```
 
 脚本在临时目录创建独立设置、工作区、测试用 TypeScript 插件和 stdio MCP 服务。
 只在临时设置中启用免审批，固定的工具调用来自本机回环地址上的模拟模型，不需要真实密钥。
-检查 Word / Excel 文件往返、文本 PDF / PPTX 读取、扩展工具和 MCP 的实际返回、流式回复与会话落盘。
+检查 Word / Excel 文件往返、文本 PDF / PPTX 读取、扩展入口和工具执行阶段的动态导入、MCP 返回、流式回复与会话落盘。
 这不能替代真实服务、其他插件和不同平台的兼容性验证。构建时不再全局抑制裁剪和 AOT 警告；
 尤其在升级 Pi、Jint 等依赖后，应重新检查告警和执行这组测试。
 
@@ -377,7 +384,7 @@ Crafto/
 │   │   ├── Services/AutoStartService.cs   # 开机自启（用户启动文件夹，可测试目录）
 │   │   └── AssistantApp.cs               # AwAUI 原生应用和主窗口生命周期
 │   └── Crafto.Desktop/                   # 入口、DI、Arc 初始化
-├── tests/Crafto.Agent.Tests/             # 256 个测试
+├── tests/Crafto.Agent.Tests/             # 287 个测试
 └── docs/
     ├── research.md               # 两个参考项目的结构与集成方式
     ├── migration.md              # 旧功能逐项盘点与取舍
@@ -403,13 +410,15 @@ UI ──► Abstractions ◄── Agent ──► Pi.CodingAgent ──► Pi.
 
 ## 技能、MCP 与插件
 
-技能与 MCP 都按 CodingAgent 的目录约定发现，不需要写代码：
+没有选择工作区时，技能和 MCP 直接安装到 `~/.crafto`，不会再创建 `~/.crafto/.pi`。选择了存在且受信任的独立项目时，项目资源仍使用 `<工作区>/.pi`，同名 MCP 以项目级优先。显式设置 `PI_CODING_AGENT_DIR` 可覆盖用户级资源根，`--data-dir` 只控制应用设置和会话。
+
+旧版升级请先退出 Crafto，备份后把 `~/.crafto/.pi/skills` 和 `mcp.json` 移到 `~/.crafto` 下。旧用户插件可从 `~/.pi/agent` 复制 `npm/` 和 `settings.json` 的 `packages` 清单；已有配置需合并而非覆盖，不要复制认证文件。
 
 ```
 <工作区>/.pi/
 ├── skills/<名称>/SKILL.md     # 项目级技能，frontmatter 写 name / description
 └── mcp.json                   # 项目级 MCP 服务端
-~/.pi/agent/
+~/.crafto/
 ├── skills/<名称>/SKILL.md     # 全局技能
 └── mcp.json                   # 全局 MCP 服务端
 ```
@@ -437,7 +446,7 @@ UI ──► Abstractions ◄── Agent ──► Pi.CodingAgent ──► Pi.
 macOS / Linux 直接写 `npx`。
 - 项目级 `.pi` 属于「需要信任」的配置（技能、MCP、`AGENTS.md` 都会进上下文）。
   桌面助理默认信任你选的工作区，`settings.json` 里把 `TrustWorkspace` 设为 `false` 可以关掉，
-  关掉后只读全局 `~/.pi/agent`。
+  关掉后只读用户级 `~/.crafto`。
 - 技能页列出扫到的技能，MCP 页列出服务端并显示这一次真实握手的结果（配置在 ≠ 连上了）；
   加完文件点「重新扫描」，新配置在下一个会话生效。
 - 技能页的「导入文件夹」选一个直接含 `SKILL.md` 的目录；「导入 zip」选一个 `.zip` 技能包。
@@ -449,10 +458,18 @@ macOS / Linux 直接写 `npx`。
   校验能起得来；同名默认跳过，勾「覆盖同名」才替换。JSON 里的尾逗号和注释会被容忍。
 
 三个市场的安装结果也落回同一套目录：技能市场把官方 CLI 拉下来的整目录拷进技能目录；
-插件市场把源写进 `settings.json` 的 `packages`（用户级 `~/.pi/agent/settings.json`，
-项目级 `<工作区>/.pi/settings.json`），包本身装到 `~/.pi/agent/npm`；
+插件市场把源写进 `settings.json` 的 `packages`（用户级 `~/.crafto/settings.json`，
+项目级 `<工作区>/.pi/settings.json`），npm 包分别安装到 `~/.crafto/npm` 或 `<工作区>/.pi/npm`；
 MCP 市场把服务端配置写进 `mcp.json`。手工放进 `extensions/` 的 `.ts` / `.js` / `.dll`
 不走包管理器，也会出现在插件页的清单里。新装的资源在下一次会话加载。
+
+在 macOS 上从 Finder 启动时，插件和技能安装需要本机的 Node.js、npm 和 npx。Crafto 保留现有的命令搜索顺序，
+并在需要时从 Homebrew、MacPorts、Volta 或 nvm 的常用安装目录补充搜索路径，不执行 shell 启动脚本。
+如仍提示找不到命令，请在终端检查 `node -v`、`npm -v` 和 `npx -v`，安装或修复 Node.js 后重新启动 Crafto。
+如果 `npx` 已启动但 GitHub 克隆超时，请检查 GitHub 的网络或代理，而不是更换 npm 源。
+macOS 下从技能市场安装 `owner/repo` 时，若没有显式 HTTPS、ALL_PROXY、适用的 NO_PROXY 或 Git 代理配置，
+Crafto 会查询系统代理（包括 PAC），仅为本次安装子进程设置 GitHub HTTPS 的 Git 代理，不改写全局配置。
+插件市场的项目级安装只允许在存在且受信任的工作区执行，切换安装范围后须重新确认。
 
 ## 内置工具
 
@@ -496,7 +513,7 @@ CodingAgent 提供的内置工具（`tools` allowlist 里固定启用）：
 dotnet test Crafto.slnx
 ```
 
-256 个测试，覆盖：
+287 个测试，覆盖：
 
 - Faux 模型驱动的完整 agent 循环与工具调用；
 - 只读模式拦截、授权拒绝、缺 API Key；
@@ -651,9 +668,7 @@ Windows 若原来已启用开机自启，请在“更多”里关闭后重新开
 └── workbench.json              # 项目、定时任务、资料库和专家
 
 ~/Crafto/Workspace/            # 默认工作区目录
-~/.crafto/                     # 未选工作区时的普通任务文件
-
-~/.pi/agent/
+~/.crafto/                     # 用户级资源与未选工作区时的普通任务文件
 ├── settings.json               # pi 的包清单 packages / 禁用工具（插件市场写这里）
 ├── npm\                        # 插件包装到这儿
 ├── extensions\                 # 手工放置的 .ts / .js / .dll 扩展
@@ -662,14 +677,15 @@ Windows 若原来已启用开机自启，请在“更多”里关闭后重新开
 ```
 
 删除 `sessions\` 下的文件即可清空对应会话。设置页有「打开数据目录」；
-插件页的「用户级 / 项目级」开关决定写 `~/.pi/agent/settings.json` 还是当前工作区的 `.pi/settings.json`。
+插件页的「用户级 / 项目级」开关决定写 `~/.crafto/settings.json` 还是当前工作区的 `.pi/settings.json`。
 
 ## 已知边界
 
 - **API Key 明文保存**在 `settings.json`，目前没有接 DPAPI；不要在共享机器上使用生产密钥。
 - **语音转写依赖端点**支持 `/audio/transcriptions`；DeepSeek 官方端点不支持，会给出错误提示。
 - **MCP 工具要写 `exposure: "direct"`**：不写就只有 codemode / tool_search 能碰到，模型直接调不到。
-- **插件工具的 JS 宿主**（以下问题见于 pi.net 1.9.0，1.11.0 尚未复测）：
+- **动态导入**：pi.net 1.12.1 已修复[顶层 `await import()` 加载](https://github.com/AIDotNet/pi.net/issues/9)，但 `pi-subagents` 0.91.0 仍受[相对 URL 解析问题](https://github.com/AIDotNet/pi.net/issues/10)影响，安装成功不代表工具已注册。
+- **插件工具的 JS 宿主**（以下问题见于 pi.net 1.9.0，1.12.1 尚未复测）：
   `fs` 读不存在的文件时抛的是 .NET 异常，JS 的 `try/catch` 接不住
   （`pi-memory` 首次写入就会踩到，先建好 `~/.pi/agent/memory/MEMORY.md` 可绕开）；
   插件在 `session_start` 之后**动态注册**的工具不会被 allowlist 收进来。
@@ -684,7 +700,7 @@ Windows 若原来已启用开机自启，请在“更多”里关闭后重新开
   也不像自包含单文件那样解到 `%TEMP%`；这是原生映像的平台限制，不是打包参数没给全。
 - **会话存档仍是本项目自己的 JSON**：CodingAgent 的会话跑在内存里，压缩结果不跨进程保存；
   重启后由 `sessions/*.json` 的历史重建上下文，压缩收益会重新累计。
-- **上下文窗口读本地模型目录**：从 `~/.pi/agent/models-store.json` 取当前模型的 `contextWindow`，
+- **上下文窗口读本地模型目录**：从 `~/.crafto/models-store.json` 取当前模型的 `contextWindow`，
   水位条和自动压缩用同一个值；目录里没有这个模型时退回 128k，界面上会标 `*` 并说明是估算。
 - **图片要模型支持视觉**：不支持的模型由 pi.net 降级成占位符，不会报错，但也看不到图。
 - **@ 只按文件名和路径匹配**：不是全文检索，搜文件里的内容要等后面的索引；二进制文件可以引用但没有正文。

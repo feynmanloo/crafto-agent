@@ -128,6 +128,54 @@ public sealed class CodingSessionTests
         Assert.DoesNotContain("bash", callable);
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData("missing")]
+    [InlineData("default")]
+    [InlineData("untrusted")]
+    public void NonProjectResourcesUseAgentRootDirectly(string kind)
+    {
+        using var temp = new TempWorkspace();
+        var root = Path.Combine(temp.Path, ".crafto");
+        var skill = Directory.CreateDirectory(Path.Combine(root, "skills", "hello"));
+        File.WriteAllText(Path.Combine(skill.FullName, "SKILL.md"), "# Hello");
+        File.WriteAllText(Path.Combine(root, "mcp.json"), """{"mcpServers":{"demo":{"command":"demo"}}}""");
+        var settings = new AssistantSettings
+        {
+            WorkspacePath = kind switch
+            {
+                "missing" => Path.Combine(temp.Path, "missing"),
+                "default" => PlainWorkspace.Root + Path.DirectorySeparatorChar,
+                "untrusted" => temp.Path,
+                _ => "",
+            },
+            TrustWorkspace = kind != "untrusted",
+        };
+        var snapshot = CapabilityScanner.Scan(settings, root);
+        Assert.Equal(Path.Combine(root, "skills"), snapshot.SkillsRoot);
+        Assert.Equal(Path.Combine(root, "mcp.json"), snapshot.McpConfigPath);
+        Assert.False(Assert.Single(snapshot.Skills).IsProjectScope);
+        var server = Assert.Single(snapshot.McpServers);
+        Assert.False(server.IsProjectScope);
+        Assert.Equal(snapshot.McpConfigPath, server.ConfigPath);
+        Assert.False(Directory.Exists(Path.Combine(root, ".pi")));
+    }
+
+    [Fact]
+    public void TrustedProjectKeepsGlobalServerOriginAndOverridesDuplicateNames()
+    {
+        using var temp = new TempWorkspace();
+        var root = Directory.CreateDirectory(Path.Combine(temp.Path, "user")).FullName;
+        var global = Path.Combine(root, "mcp.json");
+        File.WriteAllText(global, """{"mcpServers":{"global":{"command":"one"},"demo":{"command":"two"}}}""");
+        temp.WriteMcpConfig("demo", "echo.js");
+        var snapshot = CapabilityScanner.Scan(new AssistantSettings { WorkspacePath = temp.Path }, root);
+        Assert.Equal(global, Assert.Single(snapshot.McpServers, x => x.Name == "global").ConfigPath);
+        var local = Assert.Single(snapshot.McpServers, x => x.Name == "demo");
+        Assert.True(local.IsProjectScope);
+        Assert.Equal(Path.Combine(temp.Path, ".pi", "mcp.json"), local.ConfigPath);
+    }
+
     [Fact]
     public void CapabilityScanPointsAtPiDirectories()
     {

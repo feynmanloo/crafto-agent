@@ -61,14 +61,7 @@ public sealed class PiAgentRuntime : IAssistantRuntime
             return Task.FromResult(McpProbeResult.Failed("配置里找不到这个服务端，可能刚被删掉"));
         }
 
-        var configPath = server.IsProjectScope
-            ? capabilities.McpConfigPath
-            : Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-                ".pi",
-                "agent",
-                "mcp.json");
-
+        var configPath = server.ConfigPath ?? capabilities.McpConfigPath;
         return McpProber.ProbeAsync(configPath, serverName, cancellationToken);
     }
 

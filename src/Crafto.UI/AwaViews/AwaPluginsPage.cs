@@ -124,7 +124,8 @@ public sealed class AwaPluginsPage(PluginsViewModel vm) : Component
     }
 
     private Node MarketTab() => Column(12,
-        Row(8, Caption(vm.MarketCountText, Fill),
+        Row(8, Chip(vm.InstallScopeText, vm.InstallToWorkspace, vm.ToggleInstallScopeCommand, vm.InstallScopeHint),
+            Caption(vm.MarketCountText, Fill),
             Search(vm.SearchText, "搜 pi 插件（npm）", 240, text => vm.SearchText = text, query =>
             {
                 vm.SearchText = query;
@@ -148,12 +149,13 @@ public sealed class AwaPluginsPage(PluginsViewModel vm) : Component
                 ActionButton(item.ActionText, item.StartInstallCommand, enabled: item.CanInstall)),
             Description(item.Description, 3, $"font-size: 11px; color: {Secondary};"),
             !string.IsNullOrEmpty(item.Progress) ? Description(item.Progress, style: "font-size: 10.5px;") : null,
+            item.InstallError is { } error ? Notice(error, true) : null,
             Row(8, Clipped(item.Publisher, $"font-size: 10px; color: {Muted};"),
                 ActionButton("npm", item.OpenPageCommand, ButtonVariant.Ghost,
                     "在浏览器里打开这个包的 npm 页面（README / 依赖 / 发布时间）"),
                 Caption(item.PublishedText, "font-size: 10px;")),
             item.IsConfirming ? Confirmation(
-                "装这个包？里面的扩展会以你的权限在本机运行，能读文件、能执行命令。", true, vm.InstallScopeHint,
+                $"将 {item.Name} {vm.InstallScopeText}？扩展会以你的权限运行，能读文件、执行命令。", true, vm.InstallScopeHint,
                 ActionButton("取消", item.CancelInstallCommand, ButtonVariant.Ghost),
                 ActionButton("确认安装", vm.InstallCommand, ButtonVariant.Primary, enabled: item.CanInstall, parameter: item)) : null);
         card.Key = item.Name;

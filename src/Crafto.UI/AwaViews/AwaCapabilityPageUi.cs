@@ -25,6 +25,7 @@ internal static class AwaCapabilityPageUi
         }
         .capability-tab[aria-pressed=true] {
             background: var(--arc-surface);
+            border-color: var(--arc-border);
             color: var(--arc-foreground);
             font-weight: 500;
         }
@@ -103,7 +104,7 @@ internal static class AwaCapabilityPageUi
     internal static Div Tabs(params Node[] tabs) => new()
     {
         Style = "display: flex; align-self: flex-start; gap: 2px; padding: 3px; " +
-                "background: var(--arc-control-fill); border-radius: 11px;",
+                "background: var(--arc-surface-muted); border: 1px solid var(--arc-border); border-radius: 14px;",
         Children = [.. tabs],
     };
 
@@ -115,7 +116,11 @@ internal static class AwaCapabilityPageUi
             Size = ControlSize.Small,
             OnClick = _ => Execute(command),
             Rest = new() { ["aria-pressed"] = active ? "true" : "false", ["aria-label"] = text, ["style"] = "height: 30px; min-height: 30px; padding: 0 14px;" },
-            Children = [Txt(text, "font-size: 12.5px;"), count is { } value ? Caption(value.ToString()) : null],
+            Children =
+            [
+                Txt(text, "font-size: 12.5px;"),
+                count is { } value ? Caption(value.ToString(), $"color: {Secondary};") : null,
+            ],
         });
 
     internal static Div Tile(params Node?[] content)
@@ -181,7 +186,7 @@ internal static class AwaCapabilityPageUi
     internal static Div TileIcon(SvgDocument icon, bool skill = false, int size = 34) => new()
     {
         Style = $"display: flex; flex-shrink: 0; justify-content: center; align-items: center; height: {size}px; width: {size}px; " +
-                "border-radius: 10px; " + (skill ? "background: #fce9f1;" : "background: var(--arc-control-fill);"),
+                "border-radius: 10px; " + (skill ? "background: #fce9f1;" : "background: var(--arc-surface-muted);"),
         Children = [Icon(icon, size / 2, skill ? "#c2417b" : Secondary)],
     };
 

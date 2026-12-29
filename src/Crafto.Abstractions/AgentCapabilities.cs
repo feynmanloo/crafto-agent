@@ -11,7 +11,11 @@ public sealed record AgentSkillInfo(
 public sealed record McpServerInfo(
     string Name,
     string Target,
-    bool IsProjectScope);
+    bool IsProjectScope)
+{
+    // 探测、编辑、删除及撤销必须使用该条配置实际所在的文件。
+    public string? ConfigPath { get; init; }
+}
 
 /// <summary>
 /// 一次真实的 MCP 握手结果：起进程、initialize、tools/list。
@@ -24,7 +28,7 @@ public sealed record McpProbeResult(bool Ok, int ToolCount, string Detail)
 
 /// <summary>
 /// 本次会话可用的能力清单。内置工具来自 Pi.CodingAgent 的工具目录，技能与 MCP 来自
-/// <c>~/.pi/agent</c> 和工作区下的 <c>.pi</c>。
+/// <c>~/.crafto</c> 和工作区下的 <c>.pi</c>。
 /// </summary>
 public sealed record AgentCapabilities(
     IReadOnlyList<AgentToolInfo> BuiltinTools,

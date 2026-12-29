@@ -10,7 +10,7 @@ namespace Crafto.Agent;
 
 /// <summary>
 /// pi 包的安装与发现。真正干活的是 Pi.CodingAgent 自己的 <see cref="DefaultPackageManager"/>：
-/// 它把源写进 <c>settings.json</c> 的 <c>packages</c>，装到 <c>~/.pi/agent/npm</c>，
+/// 它把源写进 <c>settings.json</c> 的 <c>packages</c>，装到 <c>~/.crafto/npm</c>，
 /// 下一次 <see cref="DefaultResourceLoader"/> 解析时按同一套规则把扩展/技能/提示词/主题收进来。
 /// 这里只负责：把 UI 要看的清单翻译成中文能读的形状、调安装/卸载、搜 npm。
 /// </summary>
@@ -27,6 +27,8 @@ public sealed class PiPluginStore : IPluginStore
 
     private readonly ISettingsProvider _settings;
     private readonly HttpClient _http;
+    private readonly string _agentDir;
+    private readonly IPackageCommandRunner? _commandRunner;
 
     /// <summary>
     /// 插件工具清单缓存。加载一次扩展要 3~7 秒（Jint 转译 TypeScript），
@@ -35,16 +37,20 @@ public sealed class PiPluginStore : IPluginStore
     private readonly Lock _toolsLock = new();
     private (string Key, AgentPluginTools Result)? _toolsCache;
 
-    public PiPluginStore(ISettingsProvider settings)
+    public PiPluginStore(ISettingsProvider settings) : this(settings, Config.GetAgentDir(), null) { }
+
+    internal PiPluginStore(ISettingsProvider settings, string agentDir, IPackageCommandRunner? commandRunner)
     {
+        _agentDir = agentDir;
+        _commandRunner = commandRunner;
         _settings = settings;
         _http = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
         _http.DefaultRequestHeaders.UserAgent.ParseAdd("Crafto/1.0 (pi plugin market)");
     }
 
-    public string PackagesRoot => Path.GetFullPath(Path.Combine(Config.GetAgentDir(), "npm"));
+    public string PackagesRoot => Path.GetFullPath(Path.Combine(_agentDir, "npm"));
 
-    public string ExtensionsRoot => Path.GetFullPath(Path.Combine(Config.GetAgentDir(), "extensions"));
+    public string ExtensionsRoot => Path.GetFullPath(Path.Combine(_agentDir, "extensions"));
 
     public IReadOnlyList<AgentPluginInfo> ListInstalled()
     {
@@ -99,8 +105,11 @@ public sealed class PiPluginStore : IPluginStore
     {
         var results = new List<AgentExtensionInfo>();
         var cwd = ResolveWorkspace();
-        Collect(Path.Combine(Config.GetAgentDir(), "extensions"));
-        Collect(Path.Combine(cwd, Config.ConfigDirName, "extensions"));
+        Collect(Path.Combine(_agentDir, "extensions"));
+        if (_settings.Current.TrustWorkspace && PlainWorkspace.IsProject(cwd))
+        {
+            Collect(Path.Combine(cwd, Config.ConfigDirName, "extensions"));
+        }
         return results;
 
         void Collect(string root)
@@ -146,10 +155,10 @@ public sealed class PiPluginStore : IPluginStore
     public async Task<AgentPluginTools> ListToolsAsync(CancellationToken cancellationToken = default)
     {
         var cwd = ResolveWorkspace();
-        var agentDir = Config.GetAgentDir();
+        var agentDir = _agentDir;
         var settingsManager = SettingsManager.Create(cwd, agentDir, new SettingsManagerCreateOptions
         {
-            ProjectTrusted = _settings.Current.TrustWorkspace,
+            ProjectTrusted = _settings.Current.TrustWorkspace && PlainWorkspace.IsProject(cwd),
         });
 
         // 一个包都没装：不用起 JS 宿主，直接空清单（绝大多数用户是这种情况）。
@@ -274,7 +283,19 @@ public sealed class PiPluginStore : IPluginStore
 
         try
         {
+            if (projectScope && (!PlainWorkspace.IsProject(_settings.Current.WorkspacePath) || !_settings.Current.TrustWorkspace))
+            {
+                return AgentPluginInstallResult.Failed(normalized, "请选择存在且受信任的工作区后重试，或改装到用户目录。");
+            }
+
             var manager = CreateManager(out var settingsManager);
+            var target = projectScope ? SettingsScope.Project : SettingsScope.Global;
+            if (settingsManager.DrainErrors().FirstOrDefault(error => error.Scope == target) is { } loadError)
+            {
+                return AgentPluginInstallResult.Failed(normalized,
+                    $"无法读取 {loadError.Path ?? "settings.json"}，请检查 JSON 格式和权限后重试：{FirstLine(loadError.Error.Message)}");
+            }
+
             if (progress is not null)
             {
                 manager.SetProgressCallback(evt =>
@@ -286,14 +307,30 @@ public sealed class PiPluginStore : IPluginStore
                 });
             }
 
-            var path = await manager
-                .InstallAndPersistAsync(normalized, local: projectScope, cancellationToken)
-                .ConfigureAwait(false);
+            // pi 的 InstallAndPersistAsync 不检查 npm 返回的预期路径；先验包再写配置，避免留下失效记录。
+            var scope = projectScope ? SourceScope.Project : SourceScope.User;
+            var path = await manager.InstallAsync(normalized, scope, cancellationToken).ConfigureAwait(false);
+            var npm = normalized.StartsWith("npm:", StringComparison.Ordinal);
+            if (npm && !File.Exists(Path.Combine(path, "package.json")))
+            {
+                return AgentPluginInstallResult.Failed(normalized, $"npm 未在 {path} 生成 package.json，请检查 npm 安装目录和权限后重试。");
+            }
 
-            // SettingsManager 的落盘是排队异步写的：不等它冲完，界面紧接着重新扫描会读到旧文件，
-            // 表现就是「装完列表里没有」。
-            await settingsManager.FlushAsync().ConfigureAwait(false);
+            manager.AddSourceToSettings(normalized, local: projectScope);
+            // ReloadAsync 先等写入队列，再从磁盘读取；pi 把失败记入 DrainErrors 而不是抛异常。
+            await settingsManager.ReloadAsync().ConfigureAwait(false);
             InvalidateToolsCache();
+            if (settingsManager.DrainErrors().FirstOrDefault(error => error.Scope == target) is { } saveError)
+            {
+                return AgentPluginInstallResult.Failed(normalized,
+                    $"无法保存或重新读取 {saveError.Path ?? "settings.json"}，请检查文件权限后重试：{FirstLine(saveError.Error.Message)}");
+            }
+
+            if (!manager.ListConfiguredPackages().Any(package => package.Scope == scope
+                && package.InstalledPath == path && (!npm || package.Source == normalized)))
+            {
+                return AgentPluginInstallResult.Failed(normalized, "重新读取 settings.json 后未找到安装包，请检查配置和安装目录后重试。");
+            }
 
             return new AgentPluginInstallResult(true, normalized, "已安装并写入 settings.json。", path);
         }
@@ -305,11 +342,18 @@ public sealed class PiPluginStore : IPluginStore
         {
             return AgentPluginInstallResult.Failed(
                 normalized,
-                "找不到 npm。插件安装要用本机的 npm：先装 Node.js（含 npm），确认命令行里 npm -v 能跑。");
+                "找不到 npm。插件安装要用本机的 npm：请安装 Node.js（含 npm），确认 node -v 和 npm -v 可用，重启 Crafto 后重试。");
         }
         catch (Exception ex)
         {
-            return AgentPluginInstallResult.Failed(normalized, FirstLine(ex.Message));
+            var hint = normalized.StartsWith("npm:", StringComparison.Ordinal)
+                ? "请检查 npm 源、网络和目录权限后重试。"
+                : "请检查安装源和目录权限后重试。";
+            // npm 会先打印弃用等警告，真正的错误码不一定在第一行。
+            var error = ex.Message.Split('\n').FirstOrDefault(line =>
+                line.Contains("npm error", StringComparison.OrdinalIgnoreCase)
+                || line.Contains("npm ERR!", StringComparison.OrdinalIgnoreCase));
+            return AgentPluginInstallResult.Failed(normalized, $"{FirstLine(error ?? ex.Message)}。{hint}");
         }
     }
 
@@ -604,18 +648,18 @@ public sealed class PiPluginStore : IPluginStore
     private DefaultPackageManager CreateManager(out SettingsManager settingsManager)
     {
         var cwd = ResolveWorkspace();
-        var agentDir = Config.GetAgentDir();
+        var agentDir = _agentDir;
         settingsManager = SettingsManager.Create(cwd, agentDir, new SettingsManagerCreateOptions
         {
             // 项目级包只在受信任工作区里装；用户级包不受影响。
-            ProjectTrusted = _settings.Current.TrustWorkspace,
+            ProjectTrusted = _settings.Current.TrustWorkspace && PlainWorkspace.IsProject(cwd),
         });
 
         return new DefaultPackageManager(
             settingsManager,
             cwd,
             agentDir,
-            commandRunner: new PiPackageCommandRunner(_settings.Current.NpmRegistry));
+            commandRunner: _commandRunner ?? new PiPackageCommandRunner(_settings.Current.NpmRegistry));
     }
 
     private string ResolveWorkspace() => PlainWorkspace.Resolve(_settings.Current.WorkspacePath);

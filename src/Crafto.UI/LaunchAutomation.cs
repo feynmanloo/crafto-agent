@@ -555,7 +555,7 @@ internal static class LaunchAutomation
 
                 if (viewModel.CurrentPage is McpViewModel page && page.Servers.FirstOrDefault() is { } server)
                 {
-                    var config = Path.Combine(viewModel.Settings.WorkspacePath, ".pi", "mcp.json");
+                    var config = server.ConfigPath ?? viewModel.Runtime.Capabilities.McpConfigPath;
 
                     var before = File.Exists(config) ? File.ReadAllText(config) : string.Empty;
                     server.StartDeleteCommand.Execute(null);
