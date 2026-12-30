@@ -673,8 +673,10 @@ public sealed partial class ApprovalMessageViewModel : MessageViewModel
         string label,
         string arguments,
         string reason,
-        Action<ToolApprovalDecision> resolve)
+        Action<ToolApprovalDecision> resolve,
+        bool allowReuse = true)
     {
+        AllowReuse = allowReuse;
         ToolName = toolName;
         Label = label;
         Arguments = arguments;
@@ -737,13 +739,15 @@ public sealed partial class ApprovalMessageViewModel : MessageViewModel
     /// <summary>「本会话都允许这个工具」。怎么记住由宿主决定，卡片只负责发起。</summary>
     public Action? AllowAlwaysRequested { get; set; }
 
+    public bool AllowReuse { get; }
+
     [RelayCommand]
     private void Allow() => Resolve(ToolApprovalDecision.Allow);
 
     [RelayCommand]
     private void AllowAlways()
     {
-        if (IsResolved)
+        if (!AllowReuse || IsResolved)
         {
             return;
         }
@@ -758,7 +762,7 @@ public sealed partial class ApprovalMessageViewModel : MessageViewModel
     [RelayCommand]
     private void AllowEdited()
     {
-        if (IsResolved)
+        if (!AllowReuse || IsResolved)
         {
             return;
         }

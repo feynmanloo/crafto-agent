@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
@@ -19,21 +18,17 @@ namespace Crafto.Abstractions;
 [JsonSerializable(typeof(Dictionary<string, string>))]
 [JsonSerializable(typeof(List<string>))]
 [JsonSerializable(typeof(string[]))]
+[JsonSerializable(typeof(bool))]
+[JsonSerializable(typeof(int))]
+[JsonSerializable(typeof(long))]
+[JsonSerializable(typeof(double))]
+[JsonSerializable(typeof(decimal))]
 internal partial class AssistantAotJsonContext : JsonSerializerContext
 {
 }
 
 public static class AssistantAotJson
 {
-    public static JsonSerializerOptions Configure(JsonSerializerOptions options)
-    {
-        if (!RuntimeFeature.IsDynamicCodeSupported)
-        {
-            options.TypeInfoResolver = JsonTypeInfoResolver.Combine(
-                AssistantAotJsonContext.Default,
-                options.TypeInfoResolver ?? new DefaultJsonTypeInfoResolver());
-        }
-
-        return options;
-    }
+    public static JsonTypeInfo<Dictionary<string, object?>> ToolObject => AssistantAotJsonContext.Default.DictionaryStringObject;
+    public static JsonSerializerOptions Options => AssistantAotJsonContext.Default.Options;
 }

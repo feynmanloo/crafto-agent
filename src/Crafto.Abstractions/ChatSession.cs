@@ -102,6 +102,9 @@ public sealed class ChatEntry
 
     public long OutputTokens { get; set; }
 
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? ContextTokens { get; set; }
+
     /// <summary>
     /// 这一轮改动了哪些文件。工具调用是过程，这个才是结果——
     /// 用户要确认的是「改了哪几个文件、变成什么样」，不是模型调了几次工具。
@@ -398,6 +401,38 @@ public sealed class ToolCallRecord
 
 public static class SessionText
 {
+    /// <summary>常规发送和重试时，存档末尾已有当前提问与空助手气泡；继续写则保留半截回复。</summary>
+    public static IReadOnlyList<HistoryTurn> BuildHistory(IReadOnlyList<ChatEntry> entries, bool continuing)
+    {
+        var count = entries.Count;
+        if (!continuing)
+        {
+            if (count > 0 && entries[count - 1].Kind == ChatEntryKind.Assistant) count--;
+            if (count > 0 && entries[count - 1].Kind == ChatEntryKind.User) count--;
+        }
+        var history = new List<HistoryTurn>();
+        foreach (var entry in entries.Take(count))
+        {
+            if (string.IsNullOrWhiteSpace(entry.Text))
+            {
+                continue;
+            }
+
+            if (entry.Kind == ChatEntryKind.User)
+            {
+                // 历史轮次不再重复注入工作模式：模式只对这一次提问生效，
+                // 每轮都塞一遍会白烧 token，还容易让模型以为模式中途变过。
+                history.Add(HistoryTurn.User(PromptComposer.Compose(entry.Text, entry.Attachments)));
+            }
+            else if (entry.Kind == ChatEntryKind.Assistant)
+            {
+                history.Add(HistoryTurn.Assistant(entry.Text));
+            }
+        }
+
+        return history;
+    }
+
     public static string BuildTitle(string prompt)
     {
         var line = prompt.ReplaceLineEndings(" ").Trim();

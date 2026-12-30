@@ -1,18 +1,6 @@
 <Project>
   <!-- 仅供裁剪故障对照；配合 Directory.Build.props 的完整类型元数据开关。 -->
   <ItemGroup Condition="'$(PublishAot)' == 'true' and '$(AotPreserveAll)' == 'true' and ('$(OutputType)' == 'Exe' or '$(OutputType)' == 'WinExe')">
-    <TrimmerRootAssembly Include="Pi.Agent" />
-    <TrimmerRootAssembly Include="Pi.Ai" />
-    <TrimmerRootAssembly Include="Pi.Chord" />
-    <TrimmerRootAssembly Include="Pi.Client" />
-    <TrimmerRootAssembly Include="Pi.Codemode" />
-    <TrimmerRootAssembly Include="Pi.CodingAgent" />
-    <TrimmerRootAssembly Include="Pi.Durable" />
-    <TrimmerRootAssembly Include="Pi.Mcp" />
-    <TrimmerRootAssembly Include="Pi.Protocol" />
-    <TrimmerRootAssembly Include="Pi.Server" />
-    <TrimmerRootAssembly Include="Pi.Telemetry" />
-    <TrimmerRootAssembly Include="Pi.Tui" />
 
     <TrimmerRootAssembly Include="Crafto.Abstractions" />
     <TrimmerRootAssembly Include="Crafto.Agent" />

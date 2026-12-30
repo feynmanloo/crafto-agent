@@ -26,22 +26,14 @@ internal static class Program
         NodeToolPath.ConfigureForDesktop();
         ParseArguments(args);
         AppPaths.EnsureCreated();
-        // pi.net 的内置 MCP 扩展会自行调用 Config.GetAgentDir()，必须在构造任何 Pi 服务前配置。
-        if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("PI_CODING_AGENT_DIR")))
-        {
-            Environment.SetEnvironmentVariable("PI_CODING_AGENT_DIR", PlainWorkspace.Root);
-        }
-
         var services = new ServiceCollection();
         services.AddSingleton<ISettingsProvider>(_ => new JsonSettingsProvider());
         services.AddSingleton<ISessionStore>(_ => new JsonSessionStore());
         services.AddSingleton<IFilePicker, StorageFilePicker>();
         services.AddSingleton<IVoiceInput, NAudioVoiceInput>();
         services.AddSingleton<WorkspaceFileSearch>();
-        services.AddSingleton<IPiStreamFactory, PiStreamFactory>();
         services.AddSingleton<AgentToolRegistry>();
-        services.AddSingleton<IAssistantRuntime, PiAgentRuntime>();
-        services.AddSingleton<IPluginStore, PiPluginStore>();
+        services.AddSingleton<IAssistantRuntime, MafAgentRuntime>();
         services.AddSingleton<ISkillMarket, SkillMarketStore>();
         services.AddSingleton<IMcpMarket, McpMarketStore>();
         services.AddSingleton<MainWindowViewModel>();
@@ -79,6 +71,9 @@ internal static class Program
                 case "--run" when index + 1 < args.Length:
                     AppLaunchOptions.RunPrompt = args[++index];
                     break;
+                case "--run-in-session" when index + 1 < args.Length:
+                    AppLaunchOptions.RunSessionId = args[++index];
+                    break;
                 case "--composer-text" when index + 1 < args.Length:
                     AppLaunchOptions.ComposerText = args[++index];
                     break;
@@ -90,21 +85,6 @@ internal static class Program
                     break;
                 case "--mcp-import":
                     AppLaunchOptions.OpenMcpImport = true;
-                    break;
-                case "--plugin-install" when index + 1 < args.Length:
-                    AppLaunchOptions.PluginInstall = args[++index];
-                    break;
-                case "--plugin-search" when index + 1 < args.Length:
-                    AppLaunchOptions.PluginSearch = args[++index];
-                    break;
-                case "--plugin-manual":
-                    AppLaunchOptions.PluginManual = true;
-                    break;
-                case "--plugin-confirm":
-                    AppLaunchOptions.PluginConfirm = true;
-                    break;
-                case "--plugin-check-updates":
-                    AppLaunchOptions.PluginCheckUpdates = true;
                     break;
                 case "--wait" when index + 1 < args.Length && int.TryParse(args[index + 1], out var waitMs):
                     AppLaunchOptions.WaitMs = waitMs;

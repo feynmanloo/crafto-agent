@@ -10,8 +10,8 @@
     <PackageVersion Include="AwAUI.Arc.Fonts" Version="0.3.7" />
     <PackageVersion Include="AwAUI.Arc.Markdown" Version="0.3.7" />
     <PackageVersion Include="AwAUI.Arc.Highlighting" Version="0.3.7" />
-    <PackageVersion Include="Pi.Agent" Version="$(PiVersion)" />
-    <PackageVersion Include="Pi.CodingAgent" Version="$(PiVersion)" />
+    <PackageVersion Include="Microsoft.Agents.AI.OpenAI" Version="1.29.0" />
+    <PackageVersion Include="ModelContextProtocol.Core" Version="2.2.0" />
     <PackageVersion Include="NAudio" Version="2.2.1" />
     <PackageVersion Include="DocumentFormat.OpenXml" Version="3.5.1" />
     <PackageVersion Include="PdfPig" Version="0.1.16" />

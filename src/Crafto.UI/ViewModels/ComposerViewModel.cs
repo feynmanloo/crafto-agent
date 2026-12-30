@@ -1273,7 +1273,7 @@ public sealed partial class ComposerViewModel : ObservableObject, IDisposable
 
     /// <summary>
     /// 切到另一套模型配置。切的是一整套：地址、Key、协议跟着一起换，
-    /// 所以下一轮会自动重建会话（见 PiAgentRuntime 里 SessionHolder 的复用条件）。
+    /// 所以下一轮会自动重建会话（见 MafAgentRuntime 的本轮设置快照）。
     /// </summary>
     public async Task SetModelAsync(string profileId)
     {

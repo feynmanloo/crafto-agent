@@ -53,6 +53,31 @@ public sealed class CapabilityInstallerTests : IDisposable
     }
 
     [Fact]
+    public void DoesNotWriteThroughLinkedResourceDirectory()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        var legacy = Directory.CreateDirectory(Path.Combine(_root, "old")).FullName;
+        var config = Path.Combine(legacy, "mcp.json");
+        File.WriteAllText(config, "{}");
+        var linked = Path.Combine(_root, ".crafto");
+        Directory.CreateSymbolicLink(linked, legacy);
+        Assert.Throws<InvalidOperationException>(() => CapabilityInstaller.AddMcpServer(
+            Path.Combine(linked, "mcp.json"), "fixture", "node", "fixture.cjs"));
+        Assert.Equal("{}", File.ReadAllText(config));
+        var skill = CreateSkill(Path.Combine(_root, "downloads", "fixture"), "# Fixture");
+        Assert.Throws<InvalidOperationException>(() => CapabilityInstaller.InstallSkill(skill, Path.Combine(linked, "skills")));
+        Assert.False(Directory.Exists(Path.Combine(legacy, "skills")));
+    }
+
+    [Fact]
+    public void RejectsSkillDestinationUnderItsOwnSource()
+    {
+        var source = CreateSkill(Path.Combine(_root, "fixture"), "# Fixture");
+        Assert.Throws<InvalidOperationException>(() => CapabilityInstaller.InstallSkill(source, Path.Combine(source, "skills")));
+        Assert.False(Directory.Exists(Path.Combine(source, "skills")));
+    }
+
+    [Fact]
     public void RejectsFolderWithoutManifest()
     {
         var source = Path.Combine(_root, "not-a-skill");

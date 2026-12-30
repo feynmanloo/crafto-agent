@@ -156,7 +156,7 @@ public sealed class Project
 
 /// <summary>
 /// 一条定时任务真正开跑时带上的配置。由存档里的 id 解析成具体值，
-/// 交给 ChatViewModel / PiAgentRuntime 落实，不是只存在表单里的摆设。
+/// 交给 ChatViewModel / MafAgentRuntime 落实，不是只存在表单里的摆设。
 /// </summary>
 public sealed class TaskRunConfig
 {

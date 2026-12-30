@@ -33,14 +33,6 @@ public sealed class ProtocolSettingsTests
     }
 
     [Fact]
-    public void ApiIdsMatchTheRegistryKeys()
-    {
-        Assert.Equal("openai-completions", ProtocolCatalog.ApiId(AgentProtocol.OpenAiCompatible));
-        Assert.Equal("openai-responses", ProtocolCatalog.ApiId(AgentProtocol.OpenAiResponses));
-        Assert.Equal("anthropic-messages", ProtocolCatalog.ApiId(AgentProtocol.AnthropicMessages));
-    }
-
-    [Fact]
     public void LegacySettingsWithoutProtocolFollowThePreset()
     {
         const string json = """

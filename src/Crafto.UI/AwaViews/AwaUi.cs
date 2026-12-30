@@ -39,14 +39,15 @@ internal static class AwaUi
     public static ArcButton Action(string text, ICommand command, object? parameter = null, ButtonVariant variant = ButtonVariant.Secondary)
         => Action(text, () => { if (command.CanExecute(parameter)) command.Execute(parameter); }, variant, !command.CanExecute(parameter));
 
-    public static AwAUI.UI.Button Flat(string label, Action invoke, SvgDocument? icon = null, string style = "", bool active = false, string? tip = null)
+    public static AwAUI.UI.Button Flat(string label, Action invoke, SvgDocument? icon = null, string style = "", bool active = false, string? tip = null, bool disabled = false)
         => new()
         {
             Class = active ? "crafto-flat crafto-selected" : "crafto-flat",
             Style = style,
             AriaLabel = tip ?? label,
             Attributes = { ["title"] = tip ?? label },
-            OnClick = _ => invoke(),
+            Disabled = disabled,
+            OnClick = _ => { if (!disabled) invoke(); },
             Children = { icon is null ? null : Glyph(icon), label.Length == 0 ? null : Text(label, Ellipsis) },
         };
 

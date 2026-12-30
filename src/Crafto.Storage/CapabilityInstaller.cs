@@ -5,7 +5,7 @@ using System.Text.Json.Nodes;
 namespace Crafto.Storage;
 
 /// <summary>
-/// 把技能和 MCP 服务端「装」进 CodingAgent 认的目录。UI 只负责选目录 / 选 zip、填表单，
+/// 把技能和 MCP 服务端「装」进 Crafto 的资源目录。UI 只负责选目录 / 选 zip、填表单，
 /// 校验与写入都在这里，方便直接测。
 /// </summary>
 public static class CapabilityInstaller
@@ -16,6 +16,32 @@ public static class CapabilityInstaller
     {
         WriteIndented = true,
     };
+
+    private static void RefuseLinkedWritePath(string path)
+    {
+        var full = Path.GetFullPath(path);
+        if (OperatingSystem.IsMacOS())
+        {
+            foreach (var alias in new[] { "/tmp", "/var", "/etc" })
+            {
+                if ((full == alias || full.StartsWith(alias + "/", StringComparison.Ordinal))
+                    && new DirectoryInfo(alias).ResolveLinkTarget(false)?.FullName == "/private" + alias)
+                {
+                    full = "/private" + full;
+                    break;
+                }
+            }
+        }
+        for (string? part = full; part is not null; part = Path.GetDirectoryName(part))
+        {
+            try
+            {
+                if ((File.GetAttributes(part) & FileAttributes.ReparsePoint) != 0)
+                    throw new InvalidOperationException("不能通过符号链接修改技能或 MCP 配置。");
+            }
+            catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException) { }
+        }
+    }
 
     /// <summary>
     /// 把一个技能目录复制到技能根目录下。源目录必须直接包含 <c>SKILL.md</c>。
@@ -107,6 +133,7 @@ public static class CapabilityInstaller
     /// </summary>
     public static void AddMcpServer(string configPath, string name, string command, string arguments)
     {
+        RefuseLinkedWritePath(configPath);
         var trimmedName = (name ?? string.Empty).Trim();
         if (!IsValidServerName(trimmedName))
         {
@@ -206,6 +233,7 @@ public static class CapabilityInstaller
             throw new InvalidOperationException("先把 JSON 粘贴进来，或者从文件导入。");
         }
 
+        RefuseLinkedWritePath(configPath);
         var imported = ReadServerEntries(json);
 
         JsonObject root;
@@ -431,6 +459,7 @@ public static class CapabilityInstaller
     /// <summary>删掉 <c>mcp.json</c> 里的一个服务端；删到空时保留空对象，不删文件。</summary>
     public static bool RemoveMcpServer(string configPath, string name)
     {
+        RefuseLinkedWritePath(configPath);
         if (!File.Exists(configPath))
         {
             return false;
@@ -487,6 +516,7 @@ public static class CapabilityInstaller
         string name,
         string entryJson)
     {
+        RefuseLinkedWritePath(configPath);
         // 按字节比、按字节写：用文本会把 BOM 丢掉（Windows 上另存为「UTF-8 带 BOM」很常见），
         // 撤销回来就不是原来那个文件了。
         var current = File.Exists(configPath) ? File.ReadAllBytes(configPath) : [];
@@ -502,6 +532,7 @@ public static class CapabilityInstaller
     /// <summary>把删掉的服务端按原样放回去。撤销用：配置里 env / headers 一个字都不改。</summary>
     public static void RestoreMcpServer(string configPath, string name, string entryJson)
     {
+        RefuseLinkedWritePath(configPath);
         if (string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(entryJson))
         {
             throw new InvalidOperationException("这条配置没法恢复。");
@@ -541,6 +572,7 @@ public static class CapabilityInstaller
         string command,
         string arguments)
     {
+        RefuseLinkedWritePath(configPath);
         var trimmedName = (name ?? string.Empty).Trim();
         if (!IsValidServerName(trimmedName))
         {
@@ -647,17 +679,33 @@ public static class CapabilityInstaller
             throw new InvalidOperationException($"技能「{name}」已经装过了。要更新请先在技能目录里删掉它。");
         }
 
-        if (string.Equals(
-                Path.TrimEndingDirectorySeparator(Path.GetFullPath(source)),
-                Path.TrimEndingDirectorySeparator(Path.GetFullPath(target)),
+        var fullSource = Path.TrimEndingDirectorySeparator(Path.GetFullPath(source));
+        var fullTarget = Path.GetFullPath(target);
+        if (string.Equals(fullSource, fullTarget, StringComparison.OrdinalIgnoreCase)
+            || fullTarget.StartsWith(Path.EndsInDirectorySeparator(fullSource) ? fullSource : fullSource + Path.DirectorySeparatorChar,
                 StringComparison.OrdinalIgnoreCase))
         {
             throw new InvalidOperationException("技能源目录就是安装目标目录。");
         }
 
+        RefuseLinkedWritePath(source);
+        RefuseLinkedWritePath(target);
         Directory.CreateDirectory(skillsRoot);
-        CopyDirectory(source, target);
-        return target;
+        // Copy first into a new sibling folder so partial/untrusted resources never appear installed.
+        var stage = Path.Combine(skillsRoot, ".crafto-install-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            Directory.CreateDirectory(stage);
+            CopyDirectory(source, stage);
+            if (!HasManifest(stage)) throw new InvalidOperationException("技能清单必须是普通文件，不能是符号链接。");
+            RefuseLinkedWritePath(target);
+            Directory.Move(stage, target);
+            return target;
+        }
+        finally
+        {
+            TryDeleteDirectory(stage);
+        }
     }
 
     /// <summary>技能名会变成文件夹名：去掉路径分隔符和非法字符，避免装到技能目录外面。</summary>
@@ -694,11 +742,13 @@ public static class CapabilityInstaller
         Directory.CreateDirectory(target);
         foreach (var file in Directory.EnumerateFiles(source))
         {
+            if ((File.GetAttributes(file) & FileAttributes.ReparsePoint) != 0) continue;
             File.Copy(file, Path.Combine(target, Path.GetFileName(file)), overwrite: false);
         }
 
         foreach (var directory in Directory.EnumerateDirectories(source))
         {
+            if ((File.GetAttributes(directory) & FileAttributes.ReparsePoint) != 0) continue;
             CopyDirectory(directory, Path.Combine(target, Path.GetFileName(directory)));
         }
     }

@@ -33,7 +33,7 @@ public sealed partial class ChatViewModel : ObservableObject, IDisposable
     /// 用户在卡片里改过的参数。模型按理应原样重发；真原样回来时直接放行一次，
     /// 否则「改完重试」会紧接着再弹一张一模一样的卡，等于让用户点两遍。
     /// </summary>
-    private string? _pendingCorrectedArguments;
+    private (string Tool, string Arguments)? _pendingCorrectedArguments;
 
     /// <summary>生成中切过的档位。本轮结束后再补一条提示，不静默吞掉。</summary>
     private PermissionMode? _pendingPermission;
@@ -1707,18 +1707,12 @@ public sealed partial class ChatViewModel : ObservableObject, IDisposable
             _activeEntry = entry;
             _activeAssistant = assistant;
 
-            // addUserMessage=false（重试）时，最后一条也是这次要重发的 user，一并排除；
-            // 继续写则保留半截回复，模型得看见自己写到哪儿了。
-            var historyEntries = continuation is null
-                ? Session.Entries.Take(Session.Entries.Count - 1).ToList()
-                : Session.Entries.ToList();
-
             var request = new AgentRunRequest(
                 Session.Id,
                 BuildModelPrompt(input.Text, input.Attachments),
-                BuildHistory(historyEntries),
+                SessionText.BuildHistory(Session.Entries, continuation is not null),
                 Session.Mode,
-                EffectivePermission,
+                _runStartPermission,
                 Session.WorkspacePath,
                 new ChatApprovalGate(this),
                 input.Images,
@@ -1811,7 +1805,8 @@ public sealed partial class ChatViewModel : ObservableObject, IDisposable
                         assistant.Model = completed.Model ?? assistant.Model;
                         assistant.InputTokens = completed.InputTokens;
                         assistant.OutputTokens = completed.OutputTokens;
-                        ContextTokens = completed.InputTokens + completed.OutputTokens;
+                        entry.ContextTokens = completed.ContextTokens;
+                        ContextTokens = completed.ContextTokens ?? (completed.InputTokens + completed.OutputTokens);
                         entry.Model = assistant.Model;
                         entry.InputTokens = completed.InputTokens;
                         entry.OutputTokens = completed.OutputTokens;
@@ -2133,7 +2128,7 @@ public sealed partial class ChatViewModel : ObservableObject, IDisposable
 
         // 打开旧会话时把水位接上，别让用户以为这条会话是空的
         ContextTokens = Session.Entries.LastOrDefault(entry => entry.Kind == ChatEntryKind.Assistant) is { } latest
-            ? latest.InputTokens + latest.OutputTokens
+            ? latest.ContextTokens ?? (latest.InputTokens + latest.OutputTokens)
             : 0;
 
         RebuildArtifacts();
@@ -2168,30 +2163,6 @@ public sealed partial class ChatViewModel : ObservableObject, IDisposable
         }
     }
 
-    private static IReadOnlyList<HistoryTurn> BuildHistory(IEnumerable<ChatEntry> entries)    {
-        var history = new List<HistoryTurn>();
-        foreach (var entry in entries)
-        {
-            if (string.IsNullOrWhiteSpace(entry.Text))
-            {
-                continue;
-            }
-
-            if (entry.Kind == ChatEntryKind.User)
-            {
-                // 历史轮次不再重复注入工作模式：模式只对这一次提问生效，
-                // 每轮都塞一遍会白烧 token，还容易让模型以为模式中途变过。
-                history.Add(HistoryTurn.User(PromptComposer.Compose(entry.Text, entry.Attachments)));
-            }
-            else if (entry.Kind == ChatEntryKind.Assistant)
-            {
-                history.Add(HistoryTurn.Assistant(entry.Text));
-            }
-        }
-
-        return history;
-    }
-
     /// <summary>
     /// 把引用的资料拼进发给模型的文本。气泡里只显示用户原话——
     /// 几千字的文档塞进用户消息，界面就没法看了。
@@ -2201,7 +2172,6 @@ public sealed partial class ChatViewModel : ObservableObject, IDisposable
             text,
             attachments,
             mode: Session.Mode,
-            style: WorkStyleText.Normalize(_settings.Current.WorkStyle),
             expertDirective: RunConfig?.ExpertDirective ?? _host.ActiveExpertDirective);
 
     private void RequestScroll(bool force) => ScrollToEndRequested?.Invoke(this, force);
@@ -2325,11 +2295,11 @@ public sealed partial class ChatViewModel : ObservableObject, IDisposable
         {
             card.DenyCommand.Execute(null);
         }
-        else if (always)
+        else if (always && card.AllowReuse)
         {
             card.AllowAlwaysCommand.Execute(null);
         }
-        else if (card.HasEdits)
+        else if (card.AllowReuse && card.HasEdits)
         {
             // 用户已经改过参数：Ctrl+Enter 提交的是眼前这份，不是模型原来那份
             card.AllowEditedCommand.Execute(null);
@@ -2398,23 +2368,24 @@ public sealed partial class ChatViewModel : ObservableObject, IDisposable
             ToolApprovalRequest request,
             CancellationToken cancellationToken)
         {
-            // 完全访问在运行时那一层已经放行；这里再兜一次，避免会话复用了旧权限的闭包
-            // 又把确认卡片弹出来。
-            if (PermissionModeText.SkipsApproval(owner._settings.Current.Permission))
+            // 全局设置在请求期间可能变化，定时任务也可能有更严格的独立权限。
+            if (PermissionModeText.SkipsApproval(request.Permission))
             {
                 return ToolApprovalDecision.Allow;
             }
 
             // 这一轮里用户点过「本会话都允许」，同一个工具不再问第二遍。
-            if (owner._sessionAllowedTools.Contains(request.ToolName))
+            var allowReuse = request.AllowReuse && !request.ToolName.StartsWith("mcp_connect__", StringComparison.Ordinal);
+            if (allowReuse && owner._sessionAllowedTools.Contains(request.ToolName))
             {
                 return ToolApprovalDecision.Allow;
             }
 
             // 一条命令要跑，用户改了参数又点了「按修改重试」：模型把改后的参数原样发回来时
             // 直接放行一次。不然紧接着会再弹一张同样的卡，等于让人点两遍。
-            if (owner._pendingCorrectedArguments is { } corrected
-                && ArgumentsMatch(corrected, request.Arguments))
+            if (allowReuse && owner._pendingCorrectedArguments is { } corrected
+                && string.Equals(corrected.Tool, request.ToolName, StringComparison.Ordinal)
+                && ArgumentsMatch(corrected.Arguments, request.Arguments))
             {
                 owner._pendingCorrectedArguments = null;
                 return ToolApprovalDecision.Allow;
@@ -2433,9 +2404,10 @@ public sealed partial class ChatViewModel : ObservableObject, IDisposable
                     request.Reason,
                     decision =>
                     {
-                        owner._pendingCorrectedArguments = decision.CorrectedArguments;
+                        owner._pendingCorrectedArguments = decision.CorrectedArguments is { } args
+                            ? (request.ToolName, args) : null;
                         completion.TrySetResult(decision);
-                    });
+                    }, allowReuse);
                 card.AllowAlwaysRequested = () =>
                 {
                     owner._sessionAllowedTools.Add(request.ToolName);

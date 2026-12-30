@@ -1,9 +1,10 @@
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Net;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Crafto.Abstractions;
-using Pi.CodingAgent.Utils;
+using Crafto.Storage;
 
 namespace Crafto.Agent;
 
@@ -41,12 +42,7 @@ public sealed partial class SkillMarketStore : ISkillMarket
         : this(settings, CreateHttp(), OperatingSystem.IsWindows() ? "npx.cmd" : "npx", 180_000) { }
 
     internal SkillMarketStore(ISettingsProvider settings, HttpClient http, string npx, int timeoutMs)
-    {
-        _settings = settings;
-        _http = http;
-        _npx = npx;
-        _timeoutMs = timeoutMs;
-    }
+        => (_settings, _http, _npx, _timeoutMs) = (settings, http, npx, timeoutMs);
 
     private static HttpClient CreateHttp()
     {
@@ -199,13 +195,8 @@ public sealed partial class SkillMarketStore : ISkillMarket
         {
             Directory.CreateDirectory(sandbox);
 
-            // SpawnSync 会阻塞到 CLI 退出，不能在 UI 线程上等网络。
-            var error = await Task.Run(() => RunNpx(sandbox, item), cancellationToken).ConfigureAwait(false);
-            cancellationToken.ThrowIfCancellationRequested();
-            if (error is not null)
-            {
-                return new AgentSkillInstallResult(false, error);
-            }
+            var error = await RunNpxAsync(sandbox, item, cancellationToken).ConfigureAwait(false);
+            if (error is not null) return new AgentSkillInstallResult(false, error);
 
             var landed = Path.Combine(sandbox, ".agents", "skills");
             var directories = Directory.Exists(landed)
@@ -227,8 +218,7 @@ public sealed partial class SkillMarketStore : ISkillMarket
                         StringComparison.OrdinalIgnoreCase))
                 ?? directories[0];
 
-            var target = Path.Combine(skillsRoot, Path.GetFileName(source));
-            CopyDirectory(source, target);
+            var target = CapabilityInstaller.InstallSkill(source, skillsRoot);
 
             return new AgentSkillInstallResult(true, $"已装到 {target}");
         }
@@ -242,63 +232,97 @@ public sealed partial class SkillMarketStore : ISkillMarket
         }
     }
 
-    /// <summary>
-    /// 自己起进程，不走 <c>PiPackageCommandRunner</c>：那个执行器把指向 127.0.0.1 的代理当成
-    /// 「别的宿主注入的临时端口」摘掉，可用户的 Clash 就开在本机回环上——而 skills CLI 要访问
-    /// skills.sh 和 GitHub，摘掉代理就直接 exit 1。保留显式代理；macOS 额外为 GitHub 的 Git 子进程解析系统 PAC。
-    /// </summary>
-    private string? RunNpx(string workingDirectory, AgentSkillMarketItem item)
+    private async Task<string?> RunNpxAsync(
+        string workingDirectory,
+        AgentSkillMarketItem item,
+        CancellationToken cancellationToken)
     {
-        var environment = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase)
+        cancellationToken.ThrowIfCancellationRequested();
+        var startInfo = new ProcessStartInfo
         {
-            ["npm_config_registry"] = _settings.Current.NpmRegistry,
-            ["NO_COLOR"] = "1",
+            WorkingDirectory = workingDirectory,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
         };
-        MacGitProxy.Apply(environment, workingDirectory, item.Source);
-        var result = ChildProcess.SpawnSync(
-            _npx,
-            ["-y", "skills", "add", item.Source, "--skill", item.SkillId, "-y"],
-            new SpawnSyncOptions
-            {
-                Cwd = workingDirectory,
-                TimeoutMs = _timeoutMs,
-                WindowsHide = true,
-                Env = environment,
-            });
 
-        // 启动失败和超时都没有退出码，原因在 Error，不能伪造一个 -1。
-        const string nodeHint = "请安装 Node.js（含 npm），确认 node -v 和 npx -v 可用，再重启 Crafto。";
-        if (result.Error is TimeoutException)
+        if (OperatingSystem.IsWindows())
         {
+            // npm installs a .cmd shim. Use raw cmd quoting rather than .NET's executable argument quoting.
+            startInfo.FileName = Environment.GetEnvironmentVariable("COMSPEC") ?? "cmd.exe";
+            startInfo.Arguments = $"/d /s /v:off /c \"{QuoteCmdValue(_npx)} -y skills add {QuoteCmdValue(item.Source)} --skill {QuoteCmdValue(item.SkillId)} -y\"";
+        }
+        else
+        {
+            startInfo.FileName = _npx;
+            foreach (var argument in new[] { "-y", "skills", "add", item.Source, "--skill", item.SkillId, "-y" })
+                startInfo.ArgumentList.Add(argument);
+        }
+
+        // Keep inherited proxies, including loopback proxies used to reach skills.sh and GitHub.
+        if (_settings.Current.NpmRegistry is { } registry)
+            startInfo.Environment["npm_config_registry"] = registry;
+        else
+            startInfo.Environment.Remove("npm_config_registry");
+
+        startInfo.Environment["NO_COLOR"] = "1";
+        var additions = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
+        await Task.Run(() => MacGitProxy.Apply(additions, workingDirectory, item.Source), cancellationToken).ConfigureAwait(false);
+        foreach (var (key, value) in additions) startInfo.Environment[key] = value;
+        cancellationToken.ThrowIfCancellationRequested();
+
+        Process? started;
+        try { started = Process.Start(startInfo); }
+        catch (Exception ex) when (ex is Win32Exception { NativeErrorCode: 2 } or FileNotFoundException)
+        {
+            return "找不到 npx 或其解释器。" + NodeHint;
+        }
+        using var process = started ?? throw new InvalidOperationException("无法启动 npx。");
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        deadline.CancelAfter(TimeSpan.FromMilliseconds(_timeoutMs));
+        var token = deadline.Token;
+        try
+        {
+            process.StandardInput.Close();
+            var stdout = process.StandardOutput.ReadToEndAsync(token);
+            var stderr = process.StandardError.ReadToEndAsync(token);
+            await Task.WhenAll(process.WaitForExitAsync(token), stdout, stderr).WaitAsync(token).ConfigureAwait(false);
+            return DescribeProcessResult(process.ExitCode, $"{stderr.Result}\n{stdout.Result}");
+        }
+        catch (OperationCanceledException)
+        {
+            try
+            {
+                process.Kill(entireProcessTree: true);
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or Win32Exception)
+            {
+                // The child may have exited just before cancellation.
+            }
+
+            cancellationToken.ThrowIfCancellationRequested();
             return $"npx 安装超时（{Math.Ceiling(_timeoutMs / 1000d)} 秒），请检查 npm 源、代理和 GitHub 连接后重试。";
         }
+    }
 
-        if (result.Error is Win32Exception { NativeErrorCode: 2 } or FileNotFoundException)
-        {
-            return "找不到 npx 或其解释器。" + nodeHint;
-        }
+    private const string NodeHint = "请安装 Node.js（含 npm），确认 node -v 和 npx -v 可用，再重启 Crafto。";
 
-        if (result.Error is not null)
-        {
-            return "无法运行 npx，请检查执行权限和 PATH：" + result.Error.Message;
-        }
-
-        if (result.Status == 0)
-        {
-            return null;
-        }
-
-        var status = result.Status is int code ? $"npx 退出码 {code}" : "未取得 npx 退出状态";
+    private static string? DescribeProcessResult(int exitCode, string rawOutput)
+    {
+        if (exitCode == 0) return null;
+        var status = $"npx 退出码 {exitCode}";
         // CLI 在非 TTY 下也会把错误写到 stdout。限制通知长度，避免整段日志挤掉市场页面。
-        var output = CleanOutput($"{result.Stderr}\n{result.Stdout}");
+        var output = CleanOutput(rawOutput);
         if (output.Length == 0)
         {
             return $"{status}，无输出。请检查 npx -v、npm 源和 GitHub 连接后重试。";
         }
 
-        if (result.Status == 127 && output.Contains("node", StringComparison.OrdinalIgnoreCase))
+        if (exitCode == 127 && output.Contains("node", StringComparison.OrdinalIgnoreCase))
         {
-            return $"{status}：找不到 node。" + nodeHint;
+            return $"{status}：找不到 node。" + NodeHint;
         }
 
         var fatal = output.Split('\n').FirstOrDefault(line => line.Contains("fatal:", StringComparison.OrdinalIgnoreCase));
@@ -329,27 +353,20 @@ public sealed partial class SkillMarketStore : ISkillMarket
     [GeneratedRegex(@"(?:\x1b\[|\x9b)[0-?]*[ -/]*[@-~]|\[(?:\d+G|J|\?25[hl])")]
     private static partial Regex TerminalEscape();
 
+    private static string QuoteCmdValue(string value)
+    {
+        // A .cmd shim forwards its arguments through cmd again; don't accept expansion or shell syntax.
+        if (value.Any(c => char.IsControl(c) || c is '"' or '%' or '!' or '^' or '&' or '|' or '<' or '>' or '(' or ')'))
+            throw new ArgumentException("技能来源或名称包含 Windows 命令不支持的字符。");
+        return "\"" + value + new string('\\', value.Length - value.TrimEnd('\\').Length) + "\"";
+    }
+
     /// <summary>CLI 落盘时会把名字转成 slug（小写、空格改连字符）。</summary>
     private static string ToSlug(string name)
     {
         var lowered = name.ToLowerInvariant().Replace(' ', '-').Replace('_', '-');
         var cleaned = SlugNoisePattern().Replace(lowered, "-");
         return cleaned.Trim('-');
-    }
-
-    private static void CopyDirectory(string source, string target)
-    {
-        Directory.CreateDirectory(target);
-
-        foreach (var file in Directory.GetFiles(source))
-        {
-            File.Copy(file, Path.Combine(target, Path.GetFileName(file)), overwrite: true);
-        }
-
-        foreach (var directory in Directory.GetDirectories(source))
-        {
-            CopyDirectory(directory, Path.Combine(target, Path.GetFileName(directory)));
-        }
     }
 
     private static void TryDelete(string path)

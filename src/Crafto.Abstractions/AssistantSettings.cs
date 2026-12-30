@@ -2,7 +2,7 @@ using System.Text.Json.Serialization;
 
 namespace Crafto.Abstractions;
 
-/// <summary>模型服务协议。运行时据此选择 pi.net 的 provider 适配器。</summary>
+/// <summary>模型服务协议。运行时据此选择 模型客户端。</summary>
 public enum AgentProtocol
 {
     /// <summary>OpenAI Chat Completions（/chat/completions），兼容面最广。</summary>
@@ -342,7 +342,7 @@ public sealed class AssistantSettings
     public string WorkspacePath { get; set; } = string.Empty;
 
     /// <summary>
-    /// 是否信任工作区里的 <c>.pi</c> 配置（技能、MCP 服务端、AGENTS.md）。
+    /// 是否信任工作区资源和指令（技能、MCP 服务端、AGENTS.md）。
     /// 桌面助理的工作区由用户自己选择，默认信任；把助理指向来路不明的目录时应关掉。
     /// </summary>
     public bool TrustWorkspace { get; set; } = true;

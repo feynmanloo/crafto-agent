@@ -72,52 +72,6 @@ public sealed partial class ToolItemViewModel : ObservableObject
 public delegate void ToolToggle(string name, bool enabled);
 
 /// <summary>
-/// 插件带来的工具。它没有本地元数据（是不是只读、会不会起进程都写在扩展代码里），
-/// 所以统一按「调用要确认」展示，关掉就是不进会话的 allowlist。
-/// </summary>
-public sealed partial class PluginToolItemViewModel : ObservableObject
-{
-    private readonly ToolToggle _toggle;
-    private bool _initializing = true;
-
-    public PluginToolItemViewModel(AgentPluginToolInfo info, bool enabled, ToolToggle toggle)
-    {
-        Info = info;
-        _toggle = toggle;
-        IsEnabled = enabled;
-        _initializing = false;
-    }
-
-    public AgentPluginToolInfo Info { get; }
-
-    public string Name => Info.Name;
-
-    public string Plugin => Info.Plugin;
-
-    public string Description => string.IsNullOrWhiteSpace(Info.Description) ? "（这个工具没写描述）" : Info.Description;
-
-    public string ExposureText => Info.Exposure;
-
-    public bool RequiresSearch => Info.RequiresSearch;
-
-    [ObservableProperty]
-    private bool isEnabled;
-
-    partial void OnIsEnabledChanged(bool value)
-    {
-        if (!_initializing)
-        {
-            _toggle(Name, value);
-        }
-    }
-
-    public bool Matches(string keyword) =>
-        Name.Contains(keyword, StringComparison.OrdinalIgnoreCase)
-        || Plugin.Contains(keyword, StringComparison.OrdinalIgnoreCase)
-        || Description.Contains(keyword, StringComparison.OrdinalIgnoreCase);
-}
-
-/// <summary>
 /// 技能卡片。开关只改「这一轮要不要把它放进系统提示」，不碰磁盘上的 SKILL.md；
 /// 卡片本身还能点开看正文——以前只能看到两行描述，想确认它到底干什么得去资源管理器翻。
 /// </summary>
@@ -212,9 +166,9 @@ public sealed partial class ToolsViewModel : ObservableObject
 
     private readonly MainWindowViewModel _host;
     private readonly List<ToolItemViewModel> _all = [];
-    private readonly List<PluginToolItemViewModel> _pluginTools = [];
     private string _skillsRoot = string.Empty;
     private string _skillsRootRaw = string.Empty;
+    public bool IsRuntimeAvailable => !string.IsNullOrWhiteSpace(_skillsRootRaw);
 
     public ToolsViewModel(MainWindowViewModel host)
     {
@@ -252,35 +206,6 @@ public sealed partial class ToolsViewModel : ObservableObject
 
     /// <summary>按搜索词过滤后的技能。搜索框写着「搜索技能」，技能卡片必须跟着一起筛。</summary>
     public ObservableCollection<SkillItemViewModel> VisibleSkills { get; } = [];
-
-    public ObservableCollection<PluginToolItemViewModel> PluginTools { get; } = [];
-
-    public ObservableCollection<PluginToolItemViewModel> VisiblePluginTools { get; } = [];
-
-    /// <summary>插件工具正在读扩展清单。这页不展示了，但清单仍然给设置页留着。</summary>
-    [ObservableProperty]
-    private bool isLoadingPluginTools;
-
-    [ObservableProperty]
-    private string? pluginToolsError;
-
-    /// <summary>扩展加载失败的包。空清单要能解释清楚，否则用户只看到「没有工具」。</summary>
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasLoadIssues))]
-    [NotifyPropertyChangedFor(nameof(LoadIssuesText))]
-    private IReadOnlyList<AgentPluginLoadIssue> loadIssues = [];
-
-    public bool HasLoadIssues => LoadIssues.Count > 0;
-
-    public string LoadIssuesText => string.Join(
-        "\n",
-        LoadIssues.Select(issue => $"{issue.Path}：{issue.Message}"));
-
-    /// <summary>
-    /// 插件工具的清单读取和开关还留着（设置页将来接「能力开关」时能直接用），
-    /// 但这页不再展示它：技能页只管 SKILL.md 和技能市场。
-    /// </summary>
-    public bool HasPluginTools => PluginTools.Count > 0;
 
     public bool HasSkills => Skills.Count > 0;
 
@@ -559,7 +484,6 @@ public sealed partial class ToolsViewModel : ObservableObject
     {
         VisibleTools.Clear();
         VisibleSkills.Clear();
-        VisiblePluginTools.Clear();
 
         var keyword = SearchText.Trim();
         foreach (var tool in _all)
@@ -587,20 +511,10 @@ public sealed partial class ToolsViewModel : ObservableObject
             }
         }
 
-        // 插件工具不参与上面的分类筛选：它们的来源是插件，不是「文件 / 命令 / 网络」这些内置分类。
-        foreach (var tool in _pluginTools)
-        {
-            if (keyword.Length == 0 || tool.Matches(keyword))
-            {
-                VisiblePluginTools.Add(tool);
-            }
-        }
-
-        HasNothing = VisibleTools.Count == 0 && VisibleSkills.Count == 0 && VisiblePluginTools.Count == 0;
+        HasNothing = VisibleTools.Count == 0 && VisibleSkills.Count == 0;
         OnPropertyChanged(nameof(SubtitleText));
         OnPropertyChanged(nameof(CapabilityText));
         OnPropertyChanged(nameof(HasCapabilityText));
-        OnPropertyChanged(nameof(HasPluginTools));
     }
 
     private static bool Matches(SkillItemViewModel skill, string keyword)
@@ -634,74 +548,6 @@ public sealed partial class ToolsViewModel : ObservableObject
             enabled
                 ? $"已启用「{name}」：下一轮生效。"
                 : $"已关掉「{name}」：下一轮不再把它放进系统提示，SKILL.md 还在原处。",
-            isError: false);
-    }
-
-    /// <summary>
-    /// 读插件工具。真加载一次扩展才知道插件注册了什么（TS 要过一遍进程内转译），
-    /// 所以这是显式命令 + 首次进页面自动跑一次。
-    /// </summary>
-    [RelayCommand]
-    private async Task LoadPluginToolsAsync()
-    {
-        if (IsLoadingPluginTools)
-        {
-            return;
-        }
-
-        IsLoadingPluginTools = true;
-        PluginToolsError = null;
-        try
-        {
-            // 加载扩展（Jint 转译 TypeScript）是纯 CPU 活，放在 UI 线程上会把首帧卡住 2 秒以上，
-            // 页面看起来像没打开。丢到线程池，清单回来了再更新绑定。
-            var result = await Task.Run(() => _host.Plugins.ListToolsAsync());
-            var disabled = _host.Settings.DisabledTools;
-
-            _pluginTools.Clear();
-            PluginTools.Clear();
-            foreach (var info in result.Tools)
-            {
-                var item = new PluginToolItemViewModel(info, !disabled.Contains(info.Name), TogglePluginTool);
-                _pluginTools.Add(item);
-                PluginTools.Add(item);
-            }
-
-            LoadIssues = result.Issues;
-            Refresh();
-            OnPropertyChanged(nameof(HasLoadIssues));
-            OnPropertyChanged(nameof(LoadIssuesText));
-            OnPropertyChanged(nameof(SubtitleText));
-        }
-        catch (Exception ex)
-        {
-            PluginToolsError = ex.Message;
-            ShowNotice("读不到插件工具：" + ex.Message, isError: true);
-        }
-        finally
-        {
-            IsLoadingPluginTools = false;
-        }
-    }
-
-    /// <summary>
-    /// 插件工具没有本地元数据，关掉就是把名字从会话的 allowlist 里摘掉（settings.json 的 disabledTools）。
-    /// </summary>
-    private void TogglePluginTool(string name, bool enabled)
-    {
-        var settings = _host.Settings;
-        settings.DisabledTools.RemoveAll(item => string.Equals(item, name, StringComparison.OrdinalIgnoreCase));
-        if (!enabled)
-        {
-            settings.DisabledTools.Add(name);
-        }
-
-        _ = _host.SettingsProvider.SaveAsync(settings);
-        _host.Runtime.InvalidateSessions();
-        ShowNotice(
-            enabled
-                ? $"已启用插件工具「{name}」：下一条消息生效。"
-                : $"已关掉插件工具「{name}」：下一条消息起它就进不了模型的工具清单。",
             isError: false);
     }
 

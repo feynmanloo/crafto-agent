@@ -57,7 +57,6 @@ public sealed partial class MainWindowViewModel : ObservableObject
         IFilePicker picker,
         IVoiceInput voice,
         WorkspaceFileSearch fileSearch,
-        IPluginStore plugins,
         ISkillMarket skillMarket,
         IMcpMarket mcpMarket)
     {
@@ -67,7 +66,6 @@ public sealed partial class MainWindowViewModel : ObservableObject
         Picker = picker;
         Voice = voice;
         FileSearch = fileSearch;
-        Plugins = plugins;
         SkillMarket = skillMarket;
         McpMarket = mcpMarket;
         Home = new HomeViewModel(this);
@@ -162,8 +160,6 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
     public IVoiceInput Voice { get; }
 
-    /// <summary>pi 包的安装与市场搜索。插件页用它，其它页面不碰。</summary>
-    public IPluginStore Plugins { get; }
 
     /// <summary>skills.sh 的技能搜索与安装。技能页的「技能市场」分页用它。</summary>
     public ISkillMarket SkillMarket { get; }
@@ -283,7 +279,6 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
     public bool IsMcpSelected => CurrentPage is McpViewModel;
 
-    public bool IsPluginsSelected => CurrentPage is PluginsViewModel;
 
     public bool IsSettingsSelected => CurrentPage is SettingsViewModel;
 
@@ -674,17 +669,6 @@ public sealed partial class MainWindowViewModel : ObservableObject
     {
         RememberReturnPage();
         CurrentPage = new McpViewModel(this);
-    }
-
-    /// <summary>
-    /// 插件市场。和「技能」「MCP」平级：这两个是手工放文件 / 写配置，
-    /// 这里管的是 pi 自己的包（<c>settings.json</c> 的 packages），装完下一个会话生效。
-    /// </summary>
-    [RelayCommand]
-    public void OpenPlugins()
-    {
-        RememberReturnPage();
-        CurrentPage = new PluginsViewModel(this);
     }
 
     [RelayCommand]
@@ -1873,7 +1857,6 @@ public sealed partial class MainWindowViewModel : ObservableObject
         OnPropertyChanged(nameof(IsHomeSelected));
         OnPropertyChanged(nameof(IsToolsSelected));
         OnPropertyChanged(nameof(IsMcpSelected));
-        OnPropertyChanged(nameof(IsPluginsSelected));
         OnPropertyChanged(nameof(IsSettingsSelected));
         OnPropertyChanged(nameof(IsWorkbenchSelected));
         OnPropertyChanged(nameof(RunningChatCount));

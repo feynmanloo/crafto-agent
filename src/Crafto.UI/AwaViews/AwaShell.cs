@@ -103,7 +103,6 @@ internal sealed class AwaShell(MainWindowViewModel vm) : Component
             SettingsViewModel settings => new AwaSettingsPage(settings),
             ToolsViewModel tools => new AwaToolsPage(tools),
             McpViewModel mcp => new AwaMcpPage(mcp),
-            PluginsViewModel plugins => new AwaPluginsPage(plugins),
             WorkbenchViewModel workbench => new AwaWorkbenchPage(workbench),
             _ => new AwaHomePage(vm.Home, vm),
         };
@@ -122,13 +121,12 @@ internal sealed class AwaShell(MainWindowViewModel vm) : Component
             Rail("工作台", ArcIcons.FolderOpen, vm.OpenWorkbenchCommand, vm.IsWorkbenchSelected),
             Rail("技能", ArcIcons.Zap, vm.OpenToolsCommand, vm.IsToolsSelected),
             Rail("MCP", ArcIcons.Server, vm.OpenMcpCommand, vm.IsMcpSelected),
-            Rail("插件", ArcIcons.Package, vm.OpenPluginsCommand, vm.IsPluginsSelected),
             Rail("设置", ArcIcons.Settings, vm.OpenSettingsCommand, vm.IsSettingsSelected),
         },
     };
 
     private static Node Rail(string text, SvgDocument icon, ICommand command, bool active = false)
-        => Flat("", () => Run(command), icon, style: "justify-content:center;width:34px;height:34px;", active: active, tip: text);
+        => Flat("", () => Run(command), icon, style: "justify-content:center;width:34px;height:34px;", active: active, tip: text, disabled: !command.CanExecute(null));
 
     private void BeginResize(PointerEvent e)
     {
@@ -216,7 +214,7 @@ internal sealed class AwaShell(MainWindowViewModel vm) : Component
         {
             ("侧栏空间行的 +（短提示）", "新建会话"),
             ("工具行（中等长度）", "展开看参数与结果"),
-            ("长文本要折行：完整路径", "examples/src/Crafto.Agent/PiAgentRuntime.cs"),
+            ("长文本要折行：完整路径", "examples/src/Crafto.Agent/MafAgentRuntime.cs"),
         })
         {
             samples.Children.Add(new Tooltip

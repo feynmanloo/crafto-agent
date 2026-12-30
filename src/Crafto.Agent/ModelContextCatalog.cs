@@ -5,9 +5,7 @@ namespace Crafto.Agent;
 /// <summary>
 /// 本地模型目录里的上下文窗口。
 /// <para>
-/// pi 的 <c>models-store.json</c> 给每个模型都记了 <c>contextWindow</c>，但那是 CLI 的目录，
-/// UI 层读不到。水位条和「自动压缩」阈值以前各自写死 128k，换成 32k 或 200k 的模型就全错位；
-/// 这里读一次、按文件修改时间缓存，两处拿同一个数。
+/// 水位条和自动压缩共用模型目录；已有目录可以作为旧数据读取，不需要安装旧运行时。
 /// </para>
 /// <para>目录里没有的模型返回 null，由调用方给保守默认值——不假装知道。</para>
 /// </summary>
@@ -19,6 +17,7 @@ internal static class ModelContextCatalog
     private static readonly object Gate = new();
     private static Dictionary<string, long>? _windows;
     private static DateTime _stamp = DateTime.MinValue;
+    private static string? _path;
 
     public static long? Find(string? modelId)
     {
@@ -39,7 +38,9 @@ internal static class ModelContextCatalog
 
     private static Dictionary<string, long> Snapshot()
     {
-        var path = Path.Combine(Pi.CodingAgent.Config.GetAgentDir(), "models-store.json");
+        var path = Path.Combine(AgentResourcePaths.UserDirectory, "models-store.json");
+        if (!File.Exists(path)) path = Path.Combine(Crafto.Abstractions.PlainWorkspace.Root, "models-store.json");
+        if (!File.Exists(path)) path = Path.Combine(AgentResourcePaths.LegacyUserDirectory, "models-store.json");
 
         DateTime stamp;
         try
@@ -53,13 +54,14 @@ internal static class ModelContextCatalog
 
         lock (Gate)
         {
-            if (_windows is not null && stamp == _stamp)
+            if (_windows is not null && path == _path && stamp == _stamp)
             {
                 return _windows;
             }
 
             _windows = Load(path);
             _stamp = stamp;
+            _path = path;
             return _windows;
         }
     }

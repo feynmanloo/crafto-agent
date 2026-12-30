@@ -1,6 +1,6 @@
 using Crafto.Abstractions;
 using Crafto.Storage;
-using Pi.CodingAgent.Utils;
+using System.Diagnostics;
 using Xunit;
 
 namespace Crafto.Agent.Tests;
@@ -47,15 +47,16 @@ public sealed class SkillMarketTests : IDisposable
         Assert.Equal(FinderPath, NodeToolPath.Extend(FinderPath, [".", "node_modules/.bin"]));
         foreach (var tool in new[] { "npm", "npx" })
         {
-            var result = ChildProcess.SpawnSync("/usr/bin/env", [tool], new SpawnSyncOptions
+            var start = new ProcessStartInfo("/usr/bin/env")
             {
-                Cwd = _root.FullName,
-                Env = new Dictionary<string, string?> { ["PATH"] = path },
-                TimeoutMs = 5000,
-            });
-            Assert.Null(result.Error);
-            Assert.Equal(0, result.Status);
-            Assert.Equal("fixture", result.Stdout);
+                WorkingDirectory = _root.FullName, UseShellExecute = false, RedirectStandardOutput = true,
+            };
+            start.ArgumentList.Add(tool);
+            start.Environment["PATH"] = path;
+            using var process = Process.Start(start)!;
+            Assert.True(process.WaitForExit(5000));
+            Assert.Equal(0, process.ExitCode);
+            Assert.Equal("fixture", process.StandardOutput.ReadToEnd());
         }
     }
 
@@ -73,10 +74,10 @@ public sealed class SkillMarketTests : IDisposable
         var store = new SkillMarketStore(_settings, _http, _npx, 5000);
         var skill = Assert.Single((await store.SearchAsync("example")).Items);
         Assert.Equal("offline", skill.Description);
-        var target = CapabilityScanner.Scan(_settings.Current).SkillsRoot;
+        var target = CapabilityScanner.ScanMaf(_settings.Current, [], _root.FullName).SkillsRoot;
         var result = await store.InstallAsync(skill, target);
         Assert.True(result.Success, result.Message);
-        var fresh = CapabilityScanner.Scan(new AssistantSettings { WorkspacePath = _root.FullName });
+        var fresh = CapabilityScanner.ScanMaf(new AssistantSettings { WorkspacePath = _root.FullName }, [], _root.FullName);
         var installed = Assert.Single(fresh.Skills, item => item.IsProjectScope);
         Assert.Equal("example", installed.Name);
         Assert.Equal("offline", installed.Description);

@@ -142,7 +142,7 @@ public sealed class ModelProfileTests
         });
         settings.ActiveModelId = "m-flash";
 
-        var runtime = new PiAgentRuntime(new StaticSettings(settings));
+        var runtime = new MafAgentRuntime(new StaticSettings(settings), new AgentToolRegistry());
         var model = Assert.Single(runtime.Models);
 
         Assert.Equal("m-flash", model.Id);

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check restored, built and published app outputs for retired UI dependencies."""
+"""Check restored, built and published app outputs for retired UI and agent dependencies."""
 
 import argparse
 import collections
@@ -10,7 +10,7 @@ import sys
 import xml.etree.ElementTree as ET
 
 
-RETIRED_NAME = re.compile(r"^(?:lib)?avalonia|^tkcode\.arc(?:$|[. _-])", re.I)
+RETIRED_NAME = re.compile(r"^(?:lib)?avalonia|^tkcode\.arc(?:$|[. _-])|^pi\.", re.I)
 
 
 def retired_identity(identity):
@@ -50,7 +50,7 @@ def collect_projects(root, findings):
     for path in paths:
         for element in ET.parse(path).iter():
             name = element.tag.rsplit("}", 1)[-1]
-            if name in {"PackageReference", "PackageVersion", "GlobalPackageReference", "FrameworkReference", "Reference"}:
+            if name in {"PackageReference", "PackageVersion", "GlobalPackageReference", "FrameworkReference", "Reference", "TrimmerRootAssembly"}:
                 for attribute in ("Include", "Update"):
                     for identity in element.get(attribute, "").split(";"):
                         if retired_identity(identity.split(",", 1)[0]):
@@ -93,7 +93,7 @@ def main():
         return 1
     if not evidence["graphs"]:
         parser.error("no project.assets.json or .deps.json found; include the restored build directory")
-    print(f"No Avalonia or TKCode.Arc dependencies in {evidence['graphs']} dependency graphs and {evidence['files']} artifact files.")
+    print(f"No Avalonia, TKCode.Arc, or Pi.* dependencies in {evidence['graphs']} dependency graphs and {evidence['files']} artifact files.")
     return 0
 
 

@@ -317,7 +317,7 @@ internal static class LaunchAutomation
 
                     if (AppLaunchOptions.McpDelete)
                     {
-                        // mcp.json 在「工作区/.pi」下：先把演示工作区摆出来，卡片才有内容可删
+                        // mcp.json 在「工作区/.crafto」下：先把演示工作区摆出来，卡片才有内容可删
                         viewModel.LoadDemoSidebar();
                     }
 
@@ -334,40 +334,6 @@ internal static class LaunchAutomation
                     {
                         // 删除第一步：卡片翻成「确认删除」，不是一键就没
                         card.StartDeleteCommand.Execute(null);
-                    }
-                    break;
-                case "plugins":
-                    if (AppLaunchOptions.SettingsFromChat)
-                    {
-                        viewModel.LoadDemoSidebar();
-                        viewModel.LoadDemoChat();
-                    }
-
-                    viewModel.OpenPlugins();
-                    if (viewModel.CurrentPage is PluginsViewModel pluginsPage)
-                    {
-                        if (!string.IsNullOrWhiteSpace(AppLaunchOptions.PluginSearch))
-                        {
-                            pluginsPage.SearchText = AppLaunchOptions.PluginSearch;
-                            await pluginsPage.SearchCommand.ExecuteAsync(null);
-                        }
-
-                        if (!string.IsNullOrWhiteSpace(AppLaunchOptions.PluginInstall))
-                        {
-                            // 真装：走的是和点「安装」完全同一条命令
-                            pluginsPage.ManualSource = AppLaunchOptions.PluginInstall;
-                            await pluginsPage.InstallManualCommand.ExecuteAsync(null);
-                        }
-
-                        if (AppLaunchOptions.PluginManual)
-                        {
-                            pluginsPage.ShowManual();
-                        }
-
-                        if (AppLaunchOptions.PluginCheckUpdates)
-                        {
-                            await pluginsPage.CheckUpdatesCommand.ExecuteAsync(null);
-                        }
                     }
                     break;
                 case "projects":
@@ -555,7 +521,7 @@ internal static class LaunchAutomation
 
                 if (viewModel.CurrentPage is McpViewModel page && page.Servers.FirstOrDefault() is { } server)
                 {
-                    var config = server.ConfigPath ?? viewModel.Runtime.Capabilities.McpConfigPath;
+                    var config = Path.Combine(viewModel.Settings.WorkspacePath, ".crafto", "mcp.json");
 
                     var before = File.Exists(config) ? File.ReadAllText(config) : string.Empty;
                     server.StartDeleteCommand.Execute(null);
@@ -619,7 +585,18 @@ internal static class LaunchAutomation
 
             if (!string.IsNullOrWhiteSpace(AppLaunchOptions.RunPrompt))
             {
-                await viewModel.StartNewChatAsync(AppLaunchOptions.RunPrompt);
+                if (AppLaunchOptions.RunSessionId is { } sessionId)
+                {
+                    if (!AppLaunchOptions.IsolatedData) throw new InvalidOperationException("--run-in-session requires --data-dir.");
+                    await viewModel.OpenSessionAsync(sessionId);
+                    if (viewModel.CurrentPage is not ChatViewModel existingChat || existingChat.Session.Id != sessionId)
+                        throw new InvalidOperationException("指定的验收会话不存在。");
+                    await existingChat.SendPromptAsync(AppLaunchOptions.RunPrompt);
+                }
+                else
+                {
+                    await viewModel.StartNewChatAsync(AppLaunchOptions.RunPrompt);
+                }
             }
 
             // 验收用：真点一遍「换工作区 → 不使用工作空间 → 新建任务」。
@@ -732,30 +709,8 @@ internal static class LaunchAutomation
 
             var waitingForRun = !string.IsNullOrWhiteSpace(AppLaunchOptions.RunPrompt) || AppLaunchOptions.PressEnter;
 
-            // MCP 页的探测是真实起进程（本机已缓存的 npx 约 6 秒），
-            // 按普通页面等 1.6 秒只会截到「检测中…」。
-            var waitingForMcpProbe = string.Equals(AppLaunchOptions.Page, "mcp", StringComparison.OrdinalIgnoreCase);
+            await Task.Delay(AppLaunchOptions.WaitMs ?? (waitingForRun ? 4500 : 1600));
 
-            // 插件页第一屏要等 npm 市场回来，否则截到的是「正在查 npm…」。
-            var waitingForPluginMarket = string.Equals(AppLaunchOptions.Page, "plugins", StringComparison.OrdinalIgnoreCase);
-
-            // 技能页的「插件工具」要真加载一次扩展（TS 转译实测 ~7 秒），普通 1.6 秒截到的是「正在读…」。
-            var waitingForPluginTools = string.Equals(AppLaunchOptions.Page, "tools", StringComparison.OrdinalIgnoreCase);
-            var wait = AppLaunchOptions.WaitMs ?? (waitingForRun ? 4500
-                : waitingForMcpProbe ? 9000
-                : waitingForPluginMarket ? 5000
-                : waitingForPluginTools ? 11000
-                : 1600);
-            await Task.Delay(wait);
-
-            // 市场结果是异步回来的，确认态要等它落地之后再翻，否则 FirstOrDefault 拿到空序列。
-            if (AppLaunchOptions.PluginConfirm
-                && viewModel.CurrentPage is PluginsViewModel confirmPage
-                && confirmPage.Market.FirstOrDefault() is { } marketItem)
-            {
-                marketItem.StartInstallCommand.Execute(null);
-                await Task.Delay(200);
-            }
             if ((AppLaunchOptions.ScrollToEnd || AppLaunchOptions.ScrollToTop) && captureWindow.Host?.Root.RootElement is { } root)
             {
                 var scroll = Elements(root).Select(element => element.ScrollController)

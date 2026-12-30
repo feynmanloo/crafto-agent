@@ -89,7 +89,6 @@ internal sealed class AwaSidebar(MainWindowViewModel vm) : Component
                 Nav("工作台", ArcIcons.FolderOpen, vm.OpenWorkbenchCommand, vm.IsWorkbenchSelected),
                 Nav("技能", ArcIcons.Zap, vm.OpenToolsCommand, vm.IsToolsSelected),
                 Nav("MCP", ArcIcons.Server, vm.OpenMcpCommand, vm.IsMcpSelected),
-                Nav("插件", ArcIcons.Package, vm.OpenPluginsCommand, vm.IsPluginsSelected),
             },
         };
         var sessions = new Div { Style = Column + "gap:2px;padding-bottom:4px;flex:none;" };
@@ -179,7 +178,7 @@ internal sealed class AwaSidebar(MainWindowViewModel vm) : Component
         };
     }
 
-    private static Node Nav(string title, SvgDocument icon, ICommand command, bool active) => Flat(title, () => Run(command), icon, "justify-content:flex-start;text-align:left;", active);
+    private static Node Nav(string title, SvgDocument icon, ICommand command, bool active) => Flat(title, () => Run(command), icon, "justify-content:flex-start;text-align:left;", active, disabled: !command.CanExecute(null));
 
     private static Node Section(string title, bool open, ICommand command) => Flat(title, () => Run(command), open ? ArcIcons.ChevronDown : ArcIcons.ChevronRight,
         "justify-content:flex-start;flex:none;color:#6f6f69;font-size:11px;padding:4px 6px;");

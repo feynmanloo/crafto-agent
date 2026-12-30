@@ -1,13 +1,16 @@
 namespace Crafto.Abstractions;
 
 /// <summary>
-/// Agent 运行时。实现可以是 pi.net，也可以是别家；UI 只依赖这个接口。
+/// Agent 运行时；桌面 UI 不直接依赖模型或框架 API。
 /// </summary>
 public interface IAssistantRuntime
 {
     IReadOnlyList<ModelOption> Models { get; }
 
     IReadOnlyList<AgentToolInfo> Tools { get; }
+
+    /// <summary>使用设置页草稿预览本地工具，不探测 MCP、不调用模型。未提供预览时返回空清单。</summary>
+    IReadOnlyList<AgentToolInfo> PreviewLocalTools(AssistantSettings settings) => [];
 
     /// <summary>内置工具、技能与 MCP 配置的快照，供界面展示。</summary>
     AgentCapabilities Capabilities { get; }
@@ -32,7 +35,7 @@ public interface IAssistantRuntime
     /// MCP 页用它显示状态；探测失败不影响后续会话自己的连接。
     /// </summary>
     Task<McpProbeResult> ProbeMcpServerAsync(
-        string serverName,
+        McpServerInfo server,
         CancellationToken cancellationToken = default);
 
     /// <summary>

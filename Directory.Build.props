@@ -5,7 +5,6 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <InvariantGlobalization>false</InvariantGlobalization>
-    <PiVersion>1.12.1</PiVersion>
 
     <!-- 应用版本的唯一来源：界面从程序集读，发版只改这一处 -->
     <Version>1.1.0</Version>
@@ -15,7 +14,6 @@
     Native AOT 是可选的发布模式：dotnet publish ... -p:PublishAot=true
     默认 JIT 构建 / 测试不进入这一组，行为完全不变。
 
-      * pi.net 1.5.2.1 起自带 source-gen JSON 上下文，AOT 下会自动接管 Pi 内部 DTO；
       * JsonSerializerIsReflectionEnabledByDefault：PublishAot=true 时这个开关默认关闭，
         会让上下文链尾的反射兜底解析器失效，必须显式打开；
       * 默认按可达性裁剪；需要排查裁剪问题时，-p:AotPreserveAll=true 恢复旧版保留范围；

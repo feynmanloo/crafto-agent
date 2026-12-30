@@ -15,10 +15,6 @@
     <TrimMode>full</TrimMode>
     <JsonSerializerIsReflectionEnabledByDefault>true</JsonSerializerIsReflectionEnabledByDefault>
   </PropertyGroup>
-  <ItemGroup Condition="'$(CompactJit)' == 'true' and '$(PublishAot)' != 'true'">
-    <!-- JIT 下扩展宿主会动态加载工具；完全裁剪会让 TS 插件注册静默失效。 -->
-    <TrimmerRootAssembly Include="Pi.CodingAgent" />
-  </ItemGroup>
   <ItemGroup>
     <PackageReference Include="AwAUI.Desktop.App" />
     <PackageReference Include="AwAUI.Arc.Primitives" />

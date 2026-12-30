@@ -1,42 +1,15 @@
 # 架构说明
 
-## 1. 一句话
+## 1. 依赖方向
 
-**UI 只认识 `IAssistantRuntime` 和一组事件；Agent 只认识 Pi 的 `Agent`；`Desktop` 在中间把它们接起来。**
-
-```
-┌────────────────────────────────────────────────────────────────────┐
-│ Crafto.Desktop                                                     │
-│ Program.cs：DI 组合根 + AwAUI / Arc 初始化                           │
-└───────────────┬───────────────────────────────┬────────────────────┘
-                │                               │
-┌───────────────▼──────────────┐  ┌─────────────▼──────────────────┐
-│ Crafto.UI                    │  │ Crafto.Agent                   │
-│ MainWindow / Views / VMs     │  │ PiAgentRuntime / ToolRegistry  │
-│ 依赖：Abstractions + Arc     │  │ 依赖：Abstractions + Pi.Agent  │
-└───────────────┬──────────────┘  └─────────────┬──────────────────┘
-                │                               │
-        ┌───────▼───────────────────────────────▼───────┐
-        │ Crafto.Abstractions                           │
-        │ IAssistantRuntime / 事件 / Session / Settings │
-        │ 零第三方依赖                                   │
-        └───────▲───────────────────────────────▲───────┘
-                │                               │
-     ┌──────────┴──────────┐         ┌──────────┴──────────┐
-     │ Storage             │         │ Speech              │
-     │ settings / sessions │         │ NAudio + 转写 API   │
-     └─────────────────────┘         └─────────────────────┘
-```
-
-依赖方向是单向的：`UI` 与 `Agent` 互不引用。想换掉 pi.net，只需要再写一个
-`IAssistantRuntime` 实现；想换 UI 框架，`Agent` / `Storage` 一行不用改。
+`Crafto.Desktop` 注册唯一运行时 `MafAgentRuntime`。桌面 UI 与 Agent 通过 `IAssistantRuntime`、`AgentStreamEvent` 和 DTO 通信，互不依赖对方的实现。Agent 使用 MAF `ChatClientAgent` / MEAI `IChatClient`，数据层负责 Crafto 的本地档案。
 
 ## 2. 项目与目录
 
 | 项目 | 职责 | 关键目录 |
 | --- | --- | --- |
 | `Crafto.Abstractions` | 契约与 DTO，零依赖 | `IAssistantRuntime.cs`、`AgentContracts.cs`、`ChatSession.cs`、`AssistantSettings.cs` |
-| `Crafto.Agent` | pi.net 适配、系统提示、工具注册与执行 | `PiAgentRuntime.cs`、`PiStreamFactory.cs`、`Tools/` |
+| `Crafto.Agent` | MAF 适配、系统提示、工具注册与执行 | `MafAgentRuntime.cs`、`MafChatClientFactory.cs`、`Tools/` |
 | `Crafto.Storage` | JSON 设置/会话读写，原子写入 | `JsonSettingsProvider.cs`、`JsonSessionStore.cs`、`AppPaths.cs` |
 | `Crafto.Speech` | NAudio 录音 + 语音转写 | `NAudioVoiceInput.cs` |
 | `Crafto.UI` | AwAUI 窗口、AwA.Arc 组件、ViewModel、截图 | `AssistantApp.cs`、`AwaViews/`、`ViewModels/` |
@@ -54,11 +27,11 @@ ChatViewModel.SendPromptAsync
    │  2. 追加 AssistantMessageViewModel（占位）
    │  3. 组装 AgentRunRequest（history / permission / workspace / gate）
    ▼
-IAssistantRuntime.RunAsync  ──►  PiAgentRuntime
-   │                               ├─ 建 SystemMessage + 历史
-   │                               ├─ 注册 8 个 AgentTool
-   │                               ├─ StreamFn = OpenAi/Anthropic StreamSimple
-   │                               └─ Agent.Prompt(prompt)
+IAssistantRuntime.RunAsync  ──►  MafAgentRuntime
+   │                               ├─ 从本地历史创建 MAF 会话
+   │                               ├─ 按本轮权限装配 AIFunction
+   │                               ├─ IChatClient = OpenAI / Anthropic Messages
+   │                               └─ ChatClientAgent.RunStreamingAsync
    │                                        │
    │   ◄── AgentStreamEvent ────────────────┘
    │        TextDelta / ThinkingDelta
@@ -90,9 +63,7 @@ ChatViewModel 更新 MessageViewModel
 
 ### 文件改动为什么在 Agent 侧采集
 
-`FileChanged` 不是界面算出来的。`ArtifactTracker` 挂在 `PiAgentRuntime` 订阅
-`ToolExecutionStart` / `ToolExecutionEnd` 的**同步回调**里：前者拍「改之前」的快照，
-后者对比磁盘算 diff。
+`FileChanged` 由 `MafToolSet` 在实际工具调用前后采集。前置快照使用已验证的目标路径，调用成功后对比磁盘并发送事件。
 
 放在界面侧会坏在时序上：事件走无界 `Channel`，`TryWrite` 立即返回，界面那边
 `await foreach` 是异步消费的。一个写 10 KB 文件的工具几毫秒就结束，界面收到
@@ -112,13 +83,7 @@ ChatViewModel 更新 MessageViewModel
 配置发一次最小请求，回显成功或失败原因；改任何一个字段，上一次的结论就会清掉，免得旧的
 「连上了」挂在改过的表单上。
 
-会话缓存按「这次带来的历史是不是在上一轮历史后面接着长的」判断复用（`SessionHolder.Matches`）：
-工作区、模型、端点、协议、采样参数（Temperature / MaxTokens）、工具开关、权限档位、
-工作区信任开关任一变化都会重建。不能要求历史全等——正常追问时历史必然比上一轮多出
-「上一轮的问 + 答」，按全等比较会导致每条消息都重建会话。
-用户重试时界面历史会被截短，这时反而必须重建，否则旧回复还留在会话里。
-
-采样参数也要比：它们在建会话时被 `StreamSimple` 的闭包捕获，漏比的话改了设置下一轮仍是旧值。
+会话历史以 Crafto JSON 为唯一持久化来源，每轮创建 MAF 会话。工具结果与调用只在同轮保留；重试、重启和裁剪不重放工具。MAF 的滑动裁剪仅用于发给模型的上下文。工作模式由宿主选择，经 `AgentModeProvider` 注入；模型没有 `mode_set` 或 `mode_get`，权限独立由宿主执行。
 
 换页不会掐断正在跑的那一轮：`MainWindowViewModel` 把仍在运行的对话托管在后台，侧栏显示
 运行中 / 待确认，跑完再释放；`ChatViewModel.Dispose` 负责把草稿与阅读位置落盘，
@@ -140,7 +105,7 @@ ChatViewModel 更新 MessageViewModel
    - 需要授权的工具调用 `IToolApprovalGate.RequestAsync`，用户拒绝则返回 `Block=true`；
    - 文件工具再用 `ToolPaths.Resolve` 做工作区边界检查，`FullAccess` 才放行越界。
 
-CodingAgent 的内置工具（`read` / `grep` / `find` / `ls` / `edit` / `write`）和 MCP 工具没有
+工作区文件工具（`read` / `grep` / `find` / `ls` / `edit` / `write`）和 MCP 工具没有
 `AgentToolInfo`，由 `ToolAccess` 按名字分类：`edit` / `write` / `bash` / `powershell` 与
 `mcp__*` 视为 mutating 且逐次授权，其余按只读处理。工作区内的文件写入走自建 `write_file`，
 不弹确认；`edit` 改已有文件仍要确认。
@@ -202,7 +167,7 @@ UI 的状态变更全部通过 ViewModel 命令；code-behind 只做四件事：
 
 1. `AgentProviderKind` 加枚举；
 2. `ProviderPreset.All` 加一条（BaseUrl / 默认模型 / 协议）；
-3. 如果协议是新的，在 `PiStreamFactory` 里加分支。
+3. 如果协议是新的，在 `MafChatClientFactory` 里加分支。
 
 UI 的 provider 卡片和模型菜单会自动出现。
 
@@ -221,13 +186,9 @@ UI 的技能页与系统提示里的工具清单都会自动更新。
 3. 在 `AwaShell` 的页面分支加入 `ViewModel → Component`，为状态独立的实例设置 `Key`；
 4. 在 `MainWindowViewModel` 里给一个 `CurrentPage = new XxxViewModel(this)` 的命令。
 
-### 换掉 Agent 框架
-
-实现 `IAssistantRuntime`，在 `Program.cs` 里替换注册即可。UI 不需要改。
-
 ## 9. 线程模型
 
-- `PiAgentRuntime.RunAsync` 在后台任务里跑 Pi 的循环，事件写进无界 `Channel`；
+- `MafAgentRuntime.RunAsync` 在后台任务里跑 MAF 的循环，事件写进无界 `Channel`；
 - UI 的 `await foreach` 在 AwAUI 同步上下文里消费，ViewModel 更新留在 UI 线程；
 - `IToolApprovalGate` 可能从后台线程调用，实现通过 `Ui.OnUiAsync` 切回原生窗口的 dispatcher；
 - 文本增量在 `AssistantMessageViewModel` 里用 55ms 的 `UiTimer` 批量刷新，
@@ -237,9 +198,9 @@ UI 的技能页与系统提示里的工具清单都会自动更新。
 
 | 测试文件 | 验证什么 |
 | --- | --- |
-| `PiAgentRuntimeTests` | Faux 模型驱动的完整循环、工具调用、只读拦截、授权拒绝、缺 Key |
+| `MafRuntimeTests` | 脚本化 `IChatClient`驱动的完整循环、工具调用、只读拦截、授权拒绝、缺 Key |
 | `OpenAiWireTests` | 本机 TCP 起一个 OpenAI 兼容 SSE 端点，走真实 HTTP/流式解析，断言工具声明在请求体里 |
-| `ToolExecutionTests` | 自建 `write_file` 写入正常，CodingAgent 的 `read` 能读回来，越界写被工作区沙箱拦下 |
+| `MafFileToolTests` | 文件工具、路径边界、精确编辑、取消和截断 |
 | `CapabilityInstallerTests` | 技能文件夹 / zip 导入、缺清单、多技能、重名与非法扩展名 |
 | `StorageTests` | settings / session 的 JSON 往返与删除 |
 

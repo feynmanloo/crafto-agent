@@ -320,8 +320,9 @@ public sealed class AwaSettingsPage(SettingsViewModel vm) : Component
                     Choice("工作区可写", _vm.IsWorkspaceSelected, Run(_vm.SetPermissionCommand, "workspace")),
                     _vm.IsFullAccessSelected
                         ? Choice("完全访问", true)
-                        : new DialogTrigger { AsChild = true, Children = [Choice("完全访问", false)] }),
-                Caption("只读：只读工作区，不改文件、不执行命令。工作区可写：工作区内读写自由，执行命令与调用 MCP 前先问你。完全访问：所有工具直接执行，不再逐次确认。"),
+                        : Choice("完全访问", false, () => SetPermissionConfirm(true))),
+                Caption("只读：不改文件、不执行命令。工作区可写：需要授权的操作逐次确认。完全访问：跳过逐次确认；各工具自身的路径和网络限制仍生效。"),
+                Caption(_vm.PermissionSaveStatus),
                 new Div
                 {
                     Style = InlineAction,
@@ -333,6 +334,10 @@ public sealed class AwaSettingsPage(SettingsViewModel vm) : Component
                             style: "margin-top:23px;"),
                     ],
                 }),
+            SettingsCard(
+                Heading("MAF 本地工具（按所选权限预览）"),
+                Caption(_vm.LocalToolPreview),
+                Caption("只列内置和 Crafto 自建工具，不含按会话加载的 Skills 与 MCP。能提供给模型不等于模型每轮都会调用。")),
             SettingsCard(
                 Heading("界面与启动"),
                 PreferenceRow("界面缩放", Row(8,
@@ -369,7 +374,7 @@ public sealed class AwaSettingsPage(SettingsViewModel vm) : Component
                         ActionButton("恢复默认", ResetNpmRegistry, ButtonVariant.Ghost),
                     ],
                 },
-                Caption("保存后生效；插件页的安装、检查更新、升级都走这个源。")),
+                Caption("保存后生效；技能市场安装使用此源。")),
             SettingsCard(
                 Heading("关于"),
                 Column(6,
@@ -483,7 +488,9 @@ public sealed class AwaSettingsPage(SettingsViewModel vm) : Component
 
     private void SetPermissionConfirm(bool open)
     {
-        _showPermissionConfirm = open && !_vm.IsFullAccessSelected;
+        var next = open && !_vm.IsFullAccessSelected;
+        if (_showPermissionConfirm == next) return;
+        _showPermissionConfirm = next;
         _permissionAcknowledged = false;
         Invalidate();
     }

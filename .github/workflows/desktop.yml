@@ -83,7 +83,7 @@ jobs:
         run: |
           dotnet publish src/Crafto.Desktop/Crafto.Desktop.csproj -c Release -r $env:RID -p:PublishAot=true -o "dist/aot-$env:RID"
 
-      - name: Reject retired UI libraries in the resolved graph and published output
+      - name: Reject retired UI and agent libraries in the resolved graph and published output
         env:
           RID: ${{ matrix.rid }}
         shell: pwsh
@@ -95,9 +95,7 @@ jobs:
         shell: pwsh
         run: |
           $root = 'dist/aot-win-x64'
-          foreach ($file in @('Crafto.exe', 'Assets/export-html/template.html')) {
-            if (!(Test-Path -LiteralPath (Join-Path $root $file) -PathType Leaf)) { throw "Missing $file" }
-          }
+          if (!(Test-Path -LiteralPath (Join-Path $root 'Crafto.exe') -PathType Leaf)) { throw 'Missing Crafto.exe' }
           tar.exe -a -cf dist/Crafto-aot-win-x64.zip -C $root .
       - name: Package macOS executable and runtime files
         if: runner.os == 'macOS'

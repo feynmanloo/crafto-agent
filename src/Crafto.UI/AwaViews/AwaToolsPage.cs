@@ -43,7 +43,10 @@ public sealed class AwaToolsPage(ToolsViewModel vm) : Component
         Invalidate();
     });
 
-    protected override Node Build() => Page(
+    protected override Node Build() => !vm.IsRuntimeAvailable
+        ? Page(Header("技能", "暂不可用", vm.BackCommand, vm.BackHint, vm.HasReturnTarget),
+            Tile(Caption("当前任务的技能目录不可用。")))
+        : Page(
         Header("技能", vm.SubtitleText, vm.BackCommand, vm.BackHint, vm.HasReturnTarget,
             Search(vm.SearchText, "搜索技能", 232, text => vm.SearchText = text)),
         Column(12,

@@ -3,9 +3,9 @@
     <RootNamespace>Crafto.Agent</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="Pi.Agent" />
     <PackageReference Include="DocumentFormat.OpenXml" />
-    <PackageReference Include="Pi.CodingAgent" />
+    <PackageReference Include="Microsoft.Agents.AI.OpenAI" />
+    <PackageReference Include="ModelContextProtocol.Core" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Crafto.Abstractions\Crafto.Abstractions.csproj" />

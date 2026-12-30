@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
-using Pi.CodingAgent.Utils;
+using System.ComponentModel;
+using System.Diagnostics;
 
 namespace Crafto.Agent;
 
@@ -17,15 +18,38 @@ internal static class MacGitProxy
         if (parts.Length != 2 || parts.Any(x => x is "" or "." or ".." ||
             x.Any(c => !char.IsAsciiLetterOrDigit(c) && c is not ('.' or '-' or '_')))) return;
         var url = Target + source + ".git";
-        var config = ChildProcess.SpawnSync("git", ["config", "--get-urlmatch", "http.proxy", url],
-            new SpawnSyncOptions { Cwd = cwd, TimeoutMs = 3000 });
-        // 只有明确不存在配置时才补充；空值是用户显式禁用代理。
-        if (config.Error is not null || config.Status != 1) return;
+        if (!HasNoGitProxyOverride(cwd, url)) return;
         var proxy = Resolve(url);
         if (proxy is null) return;
         env["GIT_CONFIG_COUNT"] = "1";
         env["GIT_CONFIG_KEY_0"] = $"http.{Target}.proxy";
         env["GIT_CONFIG_VALUE_0"] = proxy;
+    }
+
+    private static bool HasNoGitProxyOverride(string cwd, string url)
+    {
+        var start = new ProcessStartInfo("git")
+        {
+            WorkingDirectory = cwd, UseShellExecute = false,
+            RedirectStandardOutput = true, RedirectStandardError = true,
+        };
+        foreach (var argument in new[] { "config", "--get-urlmatch", "http.proxy", url }) start.ArgumentList.Add(argument);
+        try
+        {
+            using var process = Process.Start(start);
+            if (process is null) return false;
+            var stdout = process.StandardOutput.ReadToEndAsync();
+            var stderr = process.StandardError.ReadToEndAsync();
+            if (process.WaitForExit(3000))
+            {
+                Task.WhenAll(stdout, stderr).GetAwaiter().GetResult();
+                return process.ExitCode == 1 && string.IsNullOrEmpty(stderr.Result);
+            }
+            try { process.Kill(entireProcessTree: true); }
+            catch (InvalidOperationException) { }
+        }
+        catch (Exception ex) when (ex is Win32Exception or IOException or InvalidOperationException) { }
+        return false;
     }
 
     internal static bool HasOverride(Func<string, string?> get)

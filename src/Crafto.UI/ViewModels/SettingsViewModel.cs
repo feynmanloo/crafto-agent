@@ -643,6 +643,8 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     private void Touch()
     {
         OnPropertyChanged(nameof(HasUnsavedChanges));
+        OnPropertyChanged(nameof(PermissionSaveStatus));
+        OnPropertyChanged(nameof(LocalToolPreview));
         OnPropertyChanged(nameof(CanSave));
         OnPropertyChanged(nameof(HasFieldErrors));
         ClearTestResult();
@@ -651,6 +653,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     /// <summary>改了和连接有关的字段，上一次的测试结论就不作数了。</summary>
     private void ClearTestResult()
     {
+        _probeGeneration++;
         if (TestResultText is not null)
         {
             TestResultText = null;
@@ -664,6 +667,12 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     public bool IsWorkspaceSelected => Settings.Permission == PermissionMode.Workspace;
 
     public bool IsFullAccessSelected => Settings.Permission == PermissionMode.FullAccess;
+
+    public string PermissionSaveStatus => Settings.Permission == _baseline.Permission
+        ? $"已保存权限：{PermissionModeText.Describe(_baseline.Permission)}。"
+        : $"权限待保存：{PermissionModeText.Describe(_baseline.Permission)} → {PermissionModeText.Describe(Settings.Permission)}。保存后影响下一轮。";
+
+    public string LocalToolPreview => string.Join(" · ", _host.Runtime.PreviewLocalTools(Settings).Select(tool => tool.Name));
 
     // ---- 界面与启动 ----
 
@@ -797,6 +806,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     [NotifyPropertyChangedFor(nameof(TestBrush))]
     [NotifyPropertyChangedFor(nameof(CanTestConnection))]
     private bool isTesting;
+    private long _probeGeneration;
 
     public string TestButtonText => IsTesting ? "测试中…" : "测试连接";
 
@@ -832,6 +842,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
             return;
         }
 
+        var generation = ++_probeGeneration;
         IsTesting = true;
         TestOk = true;
         TestResultText = "正在请求…";
@@ -843,11 +854,13 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
             probe.ActiveModelId = SelectedProfile.Id;
 
             var result = await _host.Runtime.TestConnectionAsync(probe);
+            if (generation != _probeGeneration) return;
             TestOk = result.Ok;
             TestResultText = result.Summary;
         }
         catch (Exception ex)
         {
+            if (generation != _probeGeneration) return;
             TestOk = false;
             TestResultText = "测试失败：" + ex.Message;
         }

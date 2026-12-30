@@ -31,7 +31,10 @@ public sealed class AwaMcpPage(McpViewModel vm) : Component
         _subscriptions = null;
     }
 
-    protected override Node Build() => Page(
+    protected override Node Build() => !vm.IsRuntimeAvailable
+        ? Page(Header("MCP", "暂不可用", vm.BackCommand, vm.BackHint, vm.HasReturnTarget),
+            Tile(Caption("当前任务的 MCP 配置目录不可用。")))
+        : Page(
         Header("MCP", vm.CountText, vm.BackCommand, vm.BackHint, vm.HasReturnTarget,
             ActionButton("重新扫描", vm.RefreshCommand, hint: "重新读取 mcp.json", icon: ArcIcons.RefreshCw),
             MakeButton("表单添加", () => OpenEditor(vm.ShowFormCommand),
@@ -109,9 +112,9 @@ public sealed class AwaMcpPage(McpViewModel vm) : Component
             ? Muted : server.Connected.Value ? "var(--arc-success)" : "var(--arc-danger)";
         var card = Tile(
             Row(6, TileIcon(ArcIcons.Server), Title(server.Name), Tag(server.IsProjectScope ? "项目级" : "用户级"),
-                Row(1,
+                server.CanEdit ? Row(1,
                     IconAction("编辑这条配置（命令、参数、名称）", ArcIcons.Pencil, vm.EditCommand, server),
-                    IconAction("从 mcp.json 移除", ArcIcons.Trash2, server.StartDeleteCommand))),
+                    IconAction("从 mcp.json 移除", ArcIcons.Trash2, server.StartDeleteCommand)) : Tag("配置只读")),
             Column(4,
                 Tip(server.Target, Clipped(server.Target, $"{Mono} font-size: 10.5px; color: {Muted};")),
                 Row(6,
@@ -121,8 +124,8 @@ public sealed class AwaMcpPage(McpViewModel vm) : Component
                         Style = Fill,
                         Children = [Tip(server.Detail, Description(server.StatusText, style: "font-size: 10.5px;"))],
                     },
-                    server.ShowRetry ? ActionButton("重试", vm.ProbeCommand, ButtonVariant.Ghost,
-                        "重新起一次进程做握手", parameter: server) : null)),
+                    server.ShowRetry ? ActionButton(server.Connected is null ? "检测" : "重试", vm.ProbeCommand, ButtonVariant.Ghost,
+                        "连接到配置的服务；stdio 将启动本地进程", parameter: server) : null)),
             server.IsConfirmingDelete ? Confirmation("从 mcp.json 移除这个服务端？env 和 headers 会一起删掉。", false, null,
                 ActionButton("取消", server.CancelDeleteCommand, ButtonVariant.Ghost),
                 ActionButton("删除", vm.RemoveCommand, ButtonVariant.Danger, parameter: server)) : null);

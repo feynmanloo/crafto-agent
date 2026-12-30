@@ -1,5 +1,4 @@
 using System.Text.Json;
-using System.Text.Json.Nodes;
 using Crafto.Abstractions;
 
 namespace Crafto.Agent.Tools;
@@ -12,21 +11,10 @@ internal interface IAgentTool
     Task<string> ExecuteAsync(ToolInvocation invocation, CancellationToken cancellationToken);
 }
 
-internal sealed record ToolInvocation(object? Arguments, string? WorkspacePath, PermissionMode Permission)
-{
-    public JsonElement Json => JsonArgs.ToElement(Arguments);
-}
+internal sealed record ToolInvocation(JsonElement Json, string? WorkspacePath, PermissionMode Permission);
 
 internal static class JsonArgs
 {
-    public static JsonElement ToElement(object? args) => args switch
-    {
-        null => default,
-        JsonElement element => element,
-        JsonNode node => JsonSerializer.SerializeToElement(node),
-        _ => JsonSerializer.SerializeToElement(args, AgentJson.Plain),
-    };
-
     public static string? OptionalString(JsonElement json, string name)
     {
         if (json.ValueKind != JsonValueKind.Object || !json.TryGetProperty(name, out var value))

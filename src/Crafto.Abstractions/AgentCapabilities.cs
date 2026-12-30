@@ -13,8 +13,8 @@ public sealed record McpServerInfo(
     string Target,
     bool IsProjectScope)
 {
-    // 探测、编辑、删除及撤销必须使用该条配置实际所在的文件。
-    public string? ConfigPath { get; init; }
+    public bool CanEdit { get; init; } = true;
+    public string? ConfigurationIdentity { get; init; }
 }
 
 /// <summary>
@@ -27,8 +27,7 @@ public sealed record McpProbeResult(bool Ok, int ToolCount, string Detail)
 }
 
 /// <summary>
-/// 本次会话可用的能力清单。内置工具来自 Pi.CodingAgent 的工具目录，技能与 MCP 来自
-/// <c>~/.crafto</c> 和工作区下的 <c>.pi</c>。
+/// 本地文件工具、技能与已配置的 MCP 服务清单；不代表服务已连接。
 /// </summary>
 public sealed record AgentCapabilities(
     IReadOnlyList<AgentToolInfo> BuiltinTools,

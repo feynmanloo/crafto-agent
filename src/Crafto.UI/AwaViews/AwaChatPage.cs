@@ -1157,18 +1157,20 @@ public sealed class AwaChatPage(ChatViewModel vm, MainWindowViewModel main) : Co
                 Row("gap:7px;", Glyph(Arc.ArcIcons.Shield, 16, Warn), Label(approval.Label, "flex:1;font-weight:600;" + Wrap),
                     Caption(approval.ToolName, $"color:{Warn};" + Mono)),
                 Caption(approval.Reason, "font-size:11.5px;" + Wrap),
-                Column($"gap:4px;padding:7px 9px;background:{Surface};border-radius:7px;",
+                approval.AllowReuse ? Column($"gap:4px;padding:7px 9px;background:{Surface};border-radius:7px;",
                     Row("justify-content:space-between;", Section("参数（可以直接改）"),
                         approval.HasEdits ? Button("还原", approval.ResetArgumentsCommand, title: "改回模型给的原始参数") : null),
                     Editor(approval.EditedArguments, value => approval.EditedArguments = value, "工具参数", 3, monospace: true),
-                    approval.HasEditError ? Caption(approval.EditError, $"color:{Danger};" + Wrap) : null),
+                    approval.HasEditError ? Caption(approval.EditError, $"color:{Danger};" + Wrap) : null)
+                    : Code(approval.Arguments, "json", 80),
                 Row("gap:5px;flex-wrap:wrap;",
-                    approval.HasEdits ? Button("按修改重试", approval.AllowEditedCommand, title: "拒绝这次调用，把改后的参数交给模型重发", primary: true)
+                    approval.AllowReuse && approval.HasEdits ? Button("按修改重试", approval.AllowEditedCommand, title: "拒绝这次调用，把改后的参数交给模型重发", primary: true)
                         : Button("允许一次", approval.AllowCommand, primary: true),
                     Button("拒绝", approval.DenyCommand, style: $"color:{Danger};"),
-                    Button(approval.AlwaysLabel, approval.AllowAlwaysCommand, title: "这个工具在本次对话里不再逐次询问", style: "margin-left:auto;")),
+                    approval.AllowReuse ? Button(approval.AlwaysLabel, approval.AllowAlwaysCommand, title: "这个工具在本次对话里不再逐次询问", style: "margin-left:auto;") : null),
                 approval.HasEdits ? Caption("这次调用会被拦下，模型带着新参数重发，重发的那一次不再重复询问。", Wrap) : null,
-                Caption("Ctrl+Enter 允许一次 · Ctrl+Shift+Enter 本会话允许 · Esc 拒绝", "text-align:right;" + Wrap))
+                Caption(approval.AllowReuse ? "Ctrl+Enter 允许一次 · Ctrl+Shift+Enter 本会话允许 · Esc 拒绝"
+                    : "Ctrl+Enter 允许一次 · Esc 拒绝", "text-align:right;" + Wrap))
             : Card($"margin:2px 0 12px 37px;background:{Subtle};padding:4px 7px;",
                 Disclosure(approval.ToggleExpandedCommand, Arc.ArcIcons.Shield, Label(approval.ResolutionText, $"flex:1;color:{Muted};" + Wrap),
                     approval.IsExpanded, approval.ExpandHint, Caption(approval.ToolName, Mono)),

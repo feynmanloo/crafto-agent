@@ -7,7 +7,7 @@ namespace Crafto.Abstractions;
 /// 从工具调用里捞出「这个文件被改成了什么样」。
 /// <para>
 /// 采集放在界面层而不是工具层，是因为要盖住三类写入：本项目的 <c>write_file</c>、
-/// CodingAgent 内置的 <c>edit</c> / <c>write</c>，以及将来接进来的同类工具。
+/// 内置的 <c>edit</c> / <c>write</c>，以及将来接进来的同类工具。
 /// 在工具外面看「调用前长什么样、调用后长什么样」，比让每个工具自己上报更不容易漏。
 /// </para>
 /// <para>
@@ -65,14 +65,14 @@ public sealed class ArtifactTracker(string? workspacePath)
     private sealed record Pending(string Tool, string FullPath, string? Before, long BeforeSize, bool Existed);
 
     /// <summary>工具开始：先把文件现在的样子记下来，结束后才有得比。</summary>
-    public void ObserveStarted(string callId, string toolName, string arguments)
+    public void ObserveStarted(string callId, string toolName, string arguments, string? checkedPath = null)
     {
         if (!WriteTools.Contains(toolName) || string.IsNullOrEmpty(callId))
         {
             return;
         }
 
-        var path = TryReadPath(arguments);
+        var path = checkedPath ?? TryReadPath(arguments);
         if (path is null)
         {
             return;
@@ -96,7 +96,9 @@ public sealed class ArtifactTracker(string? workspacePath)
                 return;
             }
 
-            Remember(callId, new Pending(toolName, full, File.ReadAllText(full), info.Length, true));
+            // Avoid opening a zero-length special file when the caller already checked the path.
+            Remember(callId, new Pending(toolName, full, checkedPath is not null && info.Length == 0
+                ? string.Empty : File.ReadAllText(full), info.Length, true));
         }
         catch (Exception)
         {

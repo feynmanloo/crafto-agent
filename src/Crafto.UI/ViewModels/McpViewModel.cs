@@ -16,19 +16,21 @@ public sealed partial class McpServerCardViewModel : ObservableObject
 {
     public McpServerCardViewModel(McpServerInfo info)
     {
+        Info = info;
         Name = info.Name;
         Target = info.Target;
         IsProjectScope = info.IsProjectScope;
-        ConfigPath = info.ConfigPath;
+        CanEdit = info.CanEdit;
     }
+
+    public McpServerInfo Info { get; }
 
     public string Name { get; }
 
     public string Target { get; }
 
     public bool IsProjectScope { get; }
-
-    public string? ConfigPath { get; }
+    public bool CanEdit { get; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(StatusText))]
@@ -71,7 +73,7 @@ public sealed partial class McpServerCardViewModel : ObservableObject
     private bool isConfirmingDelete;
 
     [RelayCommand]
-    private void StartDelete() => IsConfirmingDelete = true;
+    private void StartDelete() => IsConfirmingDelete = CanEdit;
 
     [RelayCommand]
     private void CancelDelete() => IsConfirmingDelete = false;
@@ -169,14 +171,14 @@ public sealed partial class McpViewModel : ObservableObject
 
     private readonly MainWindowViewModel _host;
     private string _configPathRaw = string.Empty;
+    public bool IsRuntimeAvailable => !string.IsNullOrWhiteSpace(_configPathRaw);
 
     /// <summary>编辑态：非空表示表单是在改这一条，而不是新增。</summary>
     private string? _editingName;
-    private string? _editingPath;
 
     /// <summary>刚删掉的那条配置（原文），用来给「撤销」兜 10 秒。</summary>
     /// <summary>撤销条目：这一条自己的原文，加上删除前后的整份文件文本（撤销要原样写回去）。</summary>
-    private (string Path, string Name, string Json, byte[] OriginalBytes, byte[] AfterBytes)? _undoEntry;
+    private (string Name, string Json, byte[] OriginalBytes, byte[] AfterBytes)? _undoEntry;
 
     private UiTimer? _undoTimer;
 
@@ -413,35 +415,6 @@ public sealed partial class McpViewModel : ObservableObject
         OnPropertyChanged(nameof(CountText));
         OnPropertyChanged(nameof(ConfigPathText));
 
-        // 配置刚变过：上一轮的「已连接」不能再挂着，重新真连一次
-        _ = ProbeAllAsync();
-    }
-
-    // ---- 连接状态 ----
-
-    /// <summary>
-    /// 串行探测：一次只起一个进程，避免三个 npx 同时下载把机器拖住。
-    /// 页面打开和导入之后各跑一遍，状态才会反映「刚刚写的配置」。
-    /// </summary>
-    private async Task ProbeAllAsync()
-    {
-        // 串行是以前的做法：6 个服务端排队，每个最多 20 秒，最后一张卡要等两分钟才出状态。
-        // 限 3 个并发，既快又不会同时拉起一堆 npx 把机器拖住。
-        using var gate = new SemaphoreSlim(3);
-        var tasks = Servers.ToList().Select(async server =>
-        {
-            await gate.WaitAsync();
-            try
-            {
-                await ProbeAsync(server);
-            }
-            finally
-            {
-                gate.Release();
-            }
-        });
-
-        await Task.WhenAll(tasks);
     }
 
     [RelayCommand]
@@ -455,7 +428,7 @@ public sealed partial class McpViewModel : ObservableObject
         server.IsChecking = true;
         try
         {
-            var result = await _host.Runtime.ProbeMcpServerAsync(server.Name);
+            var result = await _host.Runtime.ProbeMcpServerAsync(server.Info);
             server.Apply(result);
         }
         catch (Exception ex)
@@ -473,7 +446,6 @@ public sealed partial class McpViewModel : ObservableObject
     [RelayCommand]
     public void ShowImport()
     {
-        _editingPath = null;
         IsImportOpen = true;
         IsFormOpen = false;
         Notice = null;
@@ -483,7 +455,6 @@ public sealed partial class McpViewModel : ObservableObject
     private void CancelImport()
     {
         IsImportOpen = false;
-        _editingPath = null;
         ImportJson = string.Empty;
     }
 
@@ -532,7 +503,7 @@ public sealed partial class McpViewModel : ObservableObject
 
         try
         {
-            var result = CapabilityInstaller.ImportMcpServers(_editingPath ?? _configPathRaw, ImportJson, OverwriteExisting);
+            var result = CapabilityInstaller.ImportMcpServers(_configPathRaw, ImportJson, OverwriteExisting);
 
             if (result.Written > 0)
             {
@@ -543,7 +514,6 @@ public sealed partial class McpViewModel : ObservableObject
             IsImportOpen = result.Written == 0 && result.Skipped.Count > 0;
             if (result.Written > 0)
             {
-                _editingPath = null;
                 ImportJson = string.Empty;
             }
 
@@ -585,7 +555,6 @@ public sealed partial class McpViewModel : ObservableObject
     private void ShowForm()
     {
         _editingName = null;
-        _editingPath = null;
         IsFormOpen = true;
         IsImportOpen = false;
         Notice = null;
@@ -597,20 +566,18 @@ public sealed partial class McpViewModel : ObservableObject
     [RelayCommand]
     private void Edit(McpServerCardViewModel? server)
     {
-        if (server is null || string.IsNullOrWhiteSpace(_configPathRaw))
+        if (server is not { CanEdit: true } || string.IsNullOrWhiteSpace(_configPathRaw))
         {
             return;
         }
 
-        var path = server.ConfigPath ?? _configPathRaw;
-        var raw = CapabilityInstaller.ReadMcpServer(path, server.Name);
+        var raw = CapabilityInstaller.ReadMcpServer(_configPathRaw, server.Name);
         if (raw is null)
         {
             ShowNotice("读不到这个服务端的配置，可能刚被改过；点「重新扫描」再看一次。", isError: true);
             return;
         }
 
-        _editingPath = path;
         var node = JsonNode.Parse(raw) as JsonObject;
         if (node?["url"] is not null)
         {
@@ -661,7 +628,6 @@ public sealed partial class McpViewModel : ObservableObject
         Name = string.Empty;
         Args = string.Empty;
         _editingName = null;
-        _editingPath = null;
         OnPropertyChanged(nameof(FormTitle));
         OnPropertyChanged(nameof(SaveLabel));
     }
@@ -685,14 +651,13 @@ public sealed partial class McpViewModel : ObservableObject
             }
             else
             {
-                CapabilityInstaller.ReplaceMcpServer(_editingPath ?? _configPathRaw, editing, Name, Command, Args);
+                CapabilityInstaller.ReplaceMcpServer(_configPathRaw, editing, Name, Command, Args);
             }
 
             _host.Runtime.InvalidateSessions();
             Refresh();
             IsFormOpen = false;
             _editingName = null;
-            _editingPath = null;
             var savedName = Name;
             Name = string.Empty;
             Args = string.Empty;
@@ -714,24 +679,23 @@ public sealed partial class McpViewModel : ObservableObject
     [RelayCommand]
     private void Remove(McpServerCardViewModel? server)
     {
-        if (server is null || string.IsNullOrWhiteSpace(_configPathRaw))
+        if (server is not { CanEdit: true } || string.IsNullOrWhiteSpace(_configPathRaw))
         {
             return;
         }
 
         try
         {
-            var path = server.ConfigPath ?? _configPathRaw;
             // 删除前把原文留一份：撤销要按原样放回去（env / headers 一个字都不改）
-            var raw = CapabilityInstaller.ReadMcpServer(path, server.Name);
-            var originalBytes = File.Exists(path) ? File.ReadAllBytes(path) : [];
+            var raw = CapabilityInstaller.ReadMcpServer(_configPathRaw, server.Name);
+            var originalBytes = File.Exists(_configPathRaw) ? File.ReadAllBytes(_configPathRaw) : [];
 
-            if (CapabilityInstaller.RemoveMcpServer(path, server.Name))
+            if (CapabilityInstaller.RemoveMcpServer(_configPathRaw, server.Name))
             {
                 if (raw is not null)
                 {
-                    var afterBytes = File.Exists(path) ? File.ReadAllBytes(path) : [];
-                    SetUndo(path, server.Name, raw, originalBytes, afterBytes);
+                    var afterBytes = File.Exists(_configPathRaw) ? File.ReadAllBytes(_configPathRaw) : [];
+                    SetUndo(server.Name, raw, originalBytes, afterBytes);
                 }
 
                 _host.Runtime.InvalidateSessions();
@@ -746,9 +710,9 @@ public sealed partial class McpViewModel : ObservableObject
     }
 
     /// <summary>撤销窗口。10 秒够用，又不至于让「已删除」的提示一直挂在页面上。</summary>
-    private void SetUndo(string path, string name, string json, byte[] originalBytes, byte[] afterBytes)
+    private void SetUndo(string name, string json, byte[] originalBytes, byte[] afterBytes)
     {
-        _undoEntry = (path, name, json, originalBytes, afterBytes);
+        _undoEntry = (name, json, originalBytes, afterBytes);
         CanUndo = true;
         OnPropertyChanged(nameof(UndoText));
 
@@ -781,7 +745,7 @@ public sealed partial class McpViewModel : ObservableObject
         try
         {
             CapabilityInstaller.UndoRemoveMcpServer(
-                entry.Path, entry.OriginalBytes, entry.AfterBytes, entry.Name, entry.Json);
+                _configPathRaw, entry.OriginalBytes, entry.AfterBytes, entry.Name, entry.Json);
             ClearUndo();
             _host.Runtime.InvalidateSessions();
             Refresh();

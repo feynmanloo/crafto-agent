@@ -5,7 +5,7 @@ set -euo pipefail
 root=${1:-dist/aot-osx-arm64}
 archive=${2:-dist/Crafto-aot-osx-arm64.tar.xz}
 command -v xz >/dev/null || { echo 'Install xz first (brew install xz).' >&2; exit 1; }
-[[ -x "$root/Crafto" && -s "$root/Assets/export-html/template.html" ]] || {
+[[ -x "$root/Crafto" ]] || {
     echo "Incomplete Native AOT publish directory: $root" >&2; exit 1;
 }
 [[ $(lipo -archs "$root/Crafto") == arm64 ]] || {
@@ -25,12 +25,15 @@ mkdir "$stage"
 export COPYFILE_DISABLE=1
 tar -cf - --exclude='*.dSYM' --exclude='*.pdb' -C "$root" . | tar -xf - -C "$stage"
 skia="$stage/libSkiaSharp.dylib"
-lipo -verify_arch arm64 "$skia"
-if [[ $(lipo -archs "$skia") != arm64 ]]; then
-    lipo "$skia" -thin arm64 -output "$work/skia-arm64.dylib"
-    mv "$work/skia-arm64.dylib" "$skia"
+# UI releases may link Skia statically. Thin only when a sidecar is actually published.
+if [[ -f "$skia" ]]; then
+    lipo -verify_arch arm64 "$skia"
+    if [[ $(lipo -archs "$skia") != arm64 ]]; then
+        lipo "$skia" -thin arm64 -output "$work/skia-arm64.dylib"
+        mv "$work/skia-arm64.dylib" "$skia"
+    fi
+    [[ $(lipo -archs "$skia") == arm64 ]]
 fi
-[[ $(lipo -archs "$skia") == arm64 ]]
 tar -cf - -C "$stage" . | xz -6 -c > "$work/archive.tar.xz"
 xz -t "$work/archive.tar.xz"
 mv "$work/archive.tar.xz" "$archive"

@@ -9,7 +9,7 @@ public enum AgentStopReason
 }
 
 /// <summary>
-/// 运行时向界面推送的流式事件。UI 只认识这一组类型，不认识 pi.net。
+/// 运行时向界面推送的流式事件。UI 只认识这一组类型，不依赖模型 SDK。
 /// </summary>
 public abstract record AgentStreamEvent
 {
@@ -43,7 +43,11 @@ public abstract record AgentStreamEvent
         string? Error,
         long InputTokens,
         long OutputTokens,
-        string? Model) : AgentStreamEvent;
+        string? Model) : AgentStreamEvent
+    {
+        /// <summary>最后一次模型调用的上下文用量；账单 token 仍累计整个工具循环。</summary>
+        public long? ContextTokens { get; init; }
+    }
 
     public sealed record RunFailed(string Message) : AgentStreamEvent;
 }
@@ -136,4 +140,8 @@ public sealed record ToolApprovalRequest(
     string Label,
     string Arguments,
     string Reason,
-    PermissionMode Permission);
+    PermissionMode Permission)
+{
+    /// <summary>是否允许在同一会话复用授权或改参后重试。</summary>
+    public bool AllowReuse { get; init; } = true;
+}
